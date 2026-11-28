@@ -1,0 +1,36 @@
+# Cloudflare Workers settings (Workers Builds runs `npm run build`, then `npx wrangler deploy`).
+# Secrets (BUBBLE_API_TOKEN, SESSION_SECRET, CACHE_PURGE_SECRET, ZEPTOMAIL_TOKEN, NOMOD_WEBHOOK_KEY) are NOT stored here:
+# add them in the Cloudflare dashboard under the Worker's Settings > Variables and Secrets,
+# or in .dev.vars for local testing.
+name = "olavoyage"
+main = "worker/index.ts"
+compatibility_date = "2026-11-01"
+# Keep variables added in the dashboard when a new version is deployed.
+keep_vars = true
+
+# Not secret. Leave BUBBLE_API_BASE empty (or set USE_MOCK=1) to run on sample data.
+# Test version: https://clickurtrip.com/version-test/api/1.1/wf  ·  Live: https://clickurtrip.com/api/1.1/wf
+[vars]
+BUBBLE_API_BASE = "https://clickurtrip.com/version-test/api/1.1/wf"
+USE_MOCK = "1"
+MAIL_FROM = "noreply@olavoyage.ae"
+MAIL_FROM_NAME = "Ola Voyage"
+ZEPTOMAIL_API_URL = "https://api.zeptomail.com/v1.1/email"
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+# Pages, robots.txt and sitemaps go through the Worker (SEO); built files are served directly.
+run_worker_first = ["/*", "!/assets/*", "!/images/*", "!/favicon.png", "!/apple-touch-icon.png"]
+
+[observability]
+enabled = true
+
+# Admin panel database (SEO settings, page SEO, redirects, 404 log, admin users, change history, leads).
+# Create it in Cloudflare (D1 → Create → name "olavoyage-admin"), then paste its id here.
+# Tables are created by the Worker on first use.
+# [[d1_databases]]
+# binding = "ADMIN_DB"
+# database_name = "olavoyage-admin"
+# database_id = "PASTE-ID-HERE"

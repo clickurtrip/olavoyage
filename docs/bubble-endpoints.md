@@ -1,0 +1,96 @@
+# Ola Voyage ⇄ Bubble: API endpoints spec (`ov_*`)
+
+**For:** whoever builds the Bubble side in ClickUrTrip (`clickurquote`).
+**From:** the olavoyage.ae website project (repo `clickurtrip/olavoyage`), 28 Nov 2026.
+**Read with:** `docs/handoff.md`.
+
+The website already works end to end on sample data (`functions/_lib/mock.ts` shows exactly what each endpoint must return). Build each workflow on the Bubble **test** version first; when one is ready, add its name to `BUBBLE_LIVE` in `functions/_lib/router.ts` and the site starts using it. Nothing else on the website changes.
+
+## 1. How the site calls Bubble (same as VizaCafe)
+
+- Each endpoint is a **backend (API) workflow** named exactly as below, called as `POST {BASE}/{name}` with a JSON body and `Authorization: Bearer <private key>`. Turn **off** "can be run without authentication". Do **not** enable the Data API.
+- **Read inputs with `APIEventParameter`** (the VizaCafe lesson of 21 Nov: `CurrentWorkflowItem` arrives empty).
+- Return with **Return data from API**. Returning the whole answer as one text value named `json` (built with `:formatted as JSON-safe`) is fine. "Return data" does not stop a workflow: add **Terminate this workflow** after an early return.
+- Errors: HTTP 400 with `{ "message": "<sentence for the traveller>", "code": "<short_code>" }`.
+- Dates `YYYY-MM-DD`; money `{ "amount": 145, "currency": "AED" }`, already rounded; prices **include VAT**.
+- Logged-in endpoints get `email` (and `user_id`) from the site's signed cookie. **Always check the booking belongs to that email.**
+- **Keep WU low:** catalogue answers are cached at Cloudflare (purged by `cache_purge`), so they run rarely. No "Make changes" or logs in read-only endpoints; use constraints, not `:filtered`.
+
+## 2. Money model (decided 27 Nov)
+
+Ola Voyage is its own office in ClickUrTrip (**Ola Voyage Tourism Llc Soc**, own ledger). Unlike VizaCafe there is **no agent layer**:
+
+- The traveller is an **Ola Voyage B2C Customer** (own ledger), created at first login.
+- Price = cheapest valid rate for the date → markup record **"OV B2C Default"** (per service type) → offer/coupon → VAT → round.
+- One sale, one invoice: **Ola Voyage invoices the traveller** for what they paid. Receipt into Ola Voyage's **Nomod** gateway ledger, plus a **Gateway Charge** row for the fee (same tables as VizaCafe).
+- Supplier costs post to Ola Voyage's ledgers as for its B2B files.
+
+## 3. Catalogue (public, cached ~10 min)
+
+| Endpoint | In | Out (see `shared/types.ts`) | Data in ClickUrTrip |
+|---|---|---|---|
+| `ov_destinations` | – | `{ destinations: Destination[] }` | City (`location_master`) with active B2C activities: slug, name, country (`AE`/`KE`), hero image, tagline, count, from-price |
+| `ov_activities_list` | `city?`, `category?`, `country?` | `{ activities: ActivityCard[] }` | Activity (active, not deleted, has B2C rate) |
+| `ov_activity_detail` | `slug` | `{ activity: ActivityDetail }` | Activity + Images + Activity Options (priority) + Activity Rates + Transfer Type + FAQ's + Tour Itinerary; age rules from Child/Infant Age; `closedWeekdays` from Operations Details |
+| `ov_transfer_places` | – | `{ places: Place[] }` | Location / Area used by Transfers (airports get `code`: DXB, DWC, AUH, NBO) |
+| `ov_transfer_routes` | – | `{ routes: TransferRoute[] }` | Popular Transfers (one SEO page each). `slug` must stay stable |
+| `ov_packages_list` | `country?` | `{ packages: PackageCard[] }` | Tour Package with Status = **Published** |
+| `ov_package_detail` | `slug` | `{ package: PackageDetail }` | Tour Package + Tour Itinerary + Inclusions & Exclusions + gallery; price from Package Rate Cache |
+| `ov_rates` | – | `Rates` (`base: "AED"`, rates for USD, EUR, GBP, INR, KES, SAR) | Exchange Rate table (display only) |
+
+**Notes**
+- Today Bubble has only two Tour Packages (both Draft, no photos) and the four Kenya activities have no photos. They need content before launch.
+- `slug`s are page addresses: never change one without adding a redirect in `/admin`.
+- Ratings/reviews: only send them when they are real (from the Activity's Reviews). Leave empty otherwise; the site hides them.
+
+## 4. Prices and availability (public, live)
+
+### `ov_activity_quote`
+**In:** `activityId`, `optionId`, `transferId` (`none` / `shared` / `private` or the Transfer Type id), `date`, `adults`, `children`, `infants`.
+**Out:** `ActivityQuote`: `available`, `note` (why not), `slots[]` (`time`, `left`, `soldOut`) when the option is timed, `lines[]`, `total`, `wasTotal`, `freeCancelUntil`.
+Rules: closed weekdays and operational dates from the Activity; min/max pax; child/infant ages; private transfer per vehicle (`seats`); Rayna-linked tours: slots from Rayna (decision pending: live or "on request").
+
+### `ov_transfer_search`
+**In:** `from`, `to` (place ids), `date`, `time`, `pax`, `bags`.
+**Out:** `TransferResult`: `from`, `to`, `distanceKm`, `durationMin`, `waitingMin`, `freeCancelHours`, `options[]` (one per vehicle class: Transfer Rate id, class, name, models, image, pax, bags, inclusions, price per car). Only vehicles that fit `pax` and `bags`.
+
+### `ov_package_quote`
+**In:** `packageId`, `date`, `rooms`, `adults`, `childrenWithBed`, `childrenNoBed`, `infants`.
+**Out:** `PackageQuote` (`available`, `note`, `lines`, `total`, `wasTotal`).
+
+### `ov_cart_price`
+**In:** `items` (JSON text of `CartItem[]`), `coupon`.
+**Out:** `CartPrice`: per item `price` or `error`, plus `needs` (`flight`, `pickup`, `dropoff`), `subtotal`, `discount`, `total`, `vat`, `couponApplied` / `couponError`. A bad coupon never fails the call.
+
+## 5. Login, booking and payment (logged in)
+
+### `ov_customer_login`
+**In:** `email`, `name`. Find the User by email or create a **B2C** User + Customer under the **Ola Voyage** office (same steps as `new-b2c-google-user` + `New-User-To-Customer-Create`, no ClickUrTrip emails, no MailerLite).
+**Out:** `{ userId, name, email, mobile, country, deleted }`.
+
+### `ov_booking_create`
+**In:** `user_id`, `email`, `items` (JSON), `guest` (JSON `GuestDetails`: names, mobile, country, requests, per-item flight/pickup/drop-off), `coupon`, `source`, `attribution`.
+**Steps:** re-price with `ov_cart_price` (never trust the site) → one **Query** (office Ola Voyage, customer = the traveller, source Website, status Awaiting Payment) → one **Confirmed File** → per item the existing `booking-transfer-create`, `booking-activity-create` or package confirmation → schedule expiry after 48 h → return.
+**Duplicate rule:** an Awaiting Payment booking with the same items for this email is returned with `existing: true`.
+**Out:** `{ booking: Booking }` (id = file number, e.g. `OV-2612004`).
+
+### `ov_payment_link_create`
+**In:** `booking`, `email`, `success_url`, `failure_url`, `cancel_url`.
+Reuses the app's **"Nomod Payment - Create Checkout"** API call (as `e_nomod_payment_create`), amount = booking total, `reference_id` = booking id. Returns the existing link if one is open; `{ paid: true }` if already paid.
+**Out:** `{ url }`.
+
+### `ov_payment_verify`
+**In:** `booking`, `email` (empty when called by the webhook), `source` (`return` / `webhook`).
+Asks Nomod for the checkout status. If paid (first time only): file paid, Query confirmed; Ola Voyage **invoice** to the traveller; **receipt** for the amount paid into the Nomod ledger; **Gateway Charge** row; staff task; items that need manual confirmation (packages, Rayna "on request") marked `on_request`. Safe to run twice.
+**Out:** `{ paid, first, email, name, booking }`. The Worker sends the confirmation email when `first` is true.
+
+### `ov_bookings_list` / `ov_booking_detail`
+**In:** `email` (+ `booking`). **Out:** `{ bookings: Booking[] }` / `{ booking: Booking }`, with per-item status and voucher data (ref, pickup time and place, driver name/phone, vehicle) once assigned in ClickUrTrip.
+
+### `ov_booking_cancel`
+**In:** `booking`, `email`, `item?`. Unpaid → Cancelled. Paid → check each item's cancellation rule, create a refund request for staff, return `{ requested: true, message }`.
+
+## 6. Calls from Bubble to the site
+
+- **Cache purge** when a rate, activity or package changes: `POST https://olavoyage.ae/api/cache_purge` with `Authorization: Bearer <CACHE_PURGE_SECRET>`.
+- **Nomod webhook** (set in Nomod's dashboard): `https://olavoyage.ae/api/nomod_webhook?key=<NOMOD_WEBHOOK_KEY>`. The Worker only reads the booking reference and calls `ov_payment_verify`.

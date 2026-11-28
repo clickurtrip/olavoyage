@@ -1,0 +1,61 @@
+// Typed client for the site's own /api (Cloudflare Worker). The browser never calls Bubble.
+import type {
+  ActivityCard, ActivityDetail, ActivityQuote, Booking, CartItem, CartPrice, Category, Destination, GuestDetails, PackageCard,
+  PackageDetail, PackageQuote, Place, Rates, TransferResult, TransferRoute, TransferSearch, User,
+} from '@shared/types';
+import { getAttribution } from './attribution';
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code?: string;
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+async function call<T>(endpoint: string, body?: object, method: 'GET' | 'POST' = body ? 'POST' : 'GET'): Promise<T> {
+  let url = `/api/${endpoint}`;
+  const init: RequestInit = { method, credentials: 'same-origin', headers: {} };
+  if (method === 'GET' && body) {
+    const qs = new URLSearchParams(Object.entries(body).filter(([, v]) => v != null && v !== '').map(([k, v]) => [k, String(v)]));
+    if (qs.toString()) url += `?${qs}`;
+  } else if (body) {
+    init.headers = { 'content-type': 'application/json' };
+    init.body = JSON.stringify(body);
+  }
+  const res = await fetch(url, init);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(data.error ?? 'Something went wrong. Please try again.', res.status, data.code);
+  return data as T;
+}
+
+export const api = {
+  destinations: () => call<Destination[]>('destinations'),
+  categories: () => call<Category[]>('categories'),
+  activities: (p: { city?: string; category?: string; country?: string } = {}) => call<ActivityCard[]>('activities', p, 'GET'),
+  activity: (slug: string) => call<ActivityDetail>('activity', { slug }, 'GET'),
+  activityQuote: (p: { activityId: string; optionId: string; transferId: string; date: string; adults: number; children: number; infants: number }) =>
+    call<ActivityQuote>('activity_quote', p),
+  places: () => call<Place[]>('transfer_places'),
+  routes: () => call<TransferRoute[]>('transfer_routes'),
+  transferSearch: (s: TransferSearch) => call<TransferResult>('transfer_search', s),
+  packages: (country?: string) => call<PackageCard[]>('packages', { country }, 'GET'),
+  package: (slug: string) => call<PackageDetail>('package', { slug }, 'GET'),
+  packageQuote: (p: { packageId: string; date: string; rooms: number; adults: number; childrenWithBed: number; childrenNoBed: number; infants: number }) =>
+    call<PackageQuote>('package_quote', p),
+  rates: () => call<Rates>('rates'),
+  cartPrice: (items: CartItem[], coupon?: string) => call<CartPrice>('cart_price', { items, coupon }),
+  otpSend: (email: string) => call<{ sent: boolean; hint?: string }>('otp_send', { email }),
+  otpVerify: (email: string, code: string, name?: string) => call<{ user: User }>('otp_verify', { email, code, name }),
+  logout: () => call<{ ok: boolean }>('logout', {}),
+  me: () => call<User>('me'),
+  createBooking: (items: CartItem[], guest: GuestDetails, coupon?: string) =>
+    call<{ booking: Booking }>('booking_create', { items, guest, coupon, attribution: getAttribution() }),
+  paymentLink: (bookingId: string) => call<{ url?: string; paid?: boolean }>('payment_link_create', { bookingId }),
+  verifyPayment: (bookingId: string) => call<{ paid: boolean; status: Booking['status']; booking?: Booking }>('payment_verify', { bookingId }),
+  bookings: () => call<Booking[]>('bookings_list'),
+  booking: (id: string) => call<Booking>('booking_detail', { id }, 'GET'),
+  cancelBooking: (id: string, itemId?: string) => call<{ cancelled: boolean; requested?: boolean; message?: string }>('booking_cancel', { id, itemId }),
+};

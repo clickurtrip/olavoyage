@@ -1,0 +1,351 @@
+// Data shapes shared by the website (src/) and the server layer (functions/).
+// Bubble (ClickUrTrip app, Ola Voyage office) is the only database; these are the shapes the
+// ov_* backend workflows return (see docs/bubble-endpoints.md).
+
+/** Amounts are already rounded: AED/USD/EUR/GBP to 2 decimals, INR/KES to 0. */
+export type Money = { amount: number; currency: string };
+
+export type CountryCode = 'AE' | 'KE';
+
+export type Destination = {
+  /** Page address: /things-to-do/<slug> */
+  slug: string;
+  name: string;
+  country: CountryCode;
+  countryName: string;
+  heroImage: string;
+  tagline?: string;
+  activityCount: number;
+  fromPrice?: Money;
+};
+
+export type Category = { slug: string; name: string };
+
+/** One card in a listing. */
+export type ActivityCard = {
+  id: string;
+  slug: string;
+  citySlug: string;
+  cityName: string;
+  country: CountryCode;
+  name: string;
+  image: string;
+  category: string;
+  categorySlug: string;
+  /** "6 h", "Full day" */
+  duration: string;
+  rating?: number;
+  reviews?: number;
+  fromPrice: Money;
+  /** Shown crossed out when an offer applies. */
+  wasPrice?: Money;
+  instant: boolean;
+  freeCancellation: boolean;
+  hotelPickup: boolean;
+  /** Short label on the photo: "Likely to sell out", "New". */
+  badge?: string;
+  popular?: boolean;
+};
+
+/** How the guest gets there: ticket only, shared transfer or private car (ClickUrTrip "Transfer Type"). */
+export type TransferChoice = {
+  id: string;
+  label: string;
+  /** Extra on top of the ticket price; 0 when included. */
+  extra: Money;
+  /** 'person' = per traveller, 'vehicle' = per car (private). */
+  per: 'person' | 'vehicle';
+  /** Guests per car, for private transfers. */
+  seats?: number;
+};
+
+/** An option of an activity (ClickUrTrip "Activity Options"), e.g. "Level 124 & 125 · Prime hours". */
+export type ActivityOption = {
+  id: string;
+  name: string;
+  description?: string;
+  features: string[];
+  adult: Money;
+  child: Money;
+  /** Infants are free unless set. */
+  infant?: Money;
+  wasAdult?: Money;
+  transfers: TransferChoice[];
+  /** True when guests pick a time slot. */
+  timed: boolean;
+  /** Priced per vehicle (private tours): `adult` is the price per car of `seats` guests. */
+  perVehicle?: boolean;
+  seats?: number;
+};
+
+export type Faq = { q: string; a: string };
+
+export type ActivityDetail = ActivityCard & {
+  gallery: string[];
+  description: string;
+  highlights: string[];
+  inclusions: string[];
+  exclusions: string[];
+  knowBefore: string[];
+  cancellation: string;
+  address?: string;
+  languages?: string;
+  /** "15:00 to 21:00" */
+  timing?: string;
+  options: ActivityOption[];
+  /** Age rules from the Activity record. */
+  ages: { childFrom: number; childTo: number; infantTo: number; childAllowed: boolean; infantAllowed: boolean };
+  /** 0 = Sunday … 6 = Saturday. */
+  closedWeekdays: number[];
+  minPax: number;
+  maxPax?: number;
+  faqs: Faq[];
+  related: ActivityCard[];
+};
+
+export type Pax = { adults: number; children: number; infants: number };
+
+export type Slot = { time: string; left?: number; soldOut?: boolean };
+
+export type PriceLine = { label: string; amount: number };
+
+/** Live price and free slots for one option on one date. */
+export type ActivityQuote = {
+  activityId: string;
+  optionId: string;
+  transferId: string;
+  date: string;
+  available: boolean;
+  /** Why it can't be booked ("Closed on Mondays"). */
+  note?: string;
+  slots: Slot[];
+  currency: string;
+  lines: PriceLine[];
+  total: number;
+  wasTotal?: number;
+  freeCancelUntil?: string;
+};
+
+// ---------- Transfers ----------
+
+export type PlaceType = 'airport' | 'hotel' | 'area' | 'landmark';
+
+export type Place = {
+  id: string;
+  name: string;
+  type: PlaceType;
+  /** Short code for airports: DXB, AUH, NBO. */
+  code?: string;
+  city: string;
+  country: CountryCode;
+};
+
+export type TransferSearch = {
+  from: string;
+  to: string;
+  date: string;
+  time: string;
+  pax: number;
+  bags: number;
+};
+
+export type VehicleClass = 'standard' | 'business' | 'suv' | 'van' | 'bus';
+
+export type VehicleOption = {
+  /** ClickUrTrip Transfer Rate id. */
+  id: string;
+  vehicleClass: VehicleClass;
+  name: string;
+  models: string;
+  image: string;
+  pax: number;
+  bags: number;
+  inclusions: string[];
+  price: Money;
+  bestValue?: boolean;
+};
+
+export type TransferResult = {
+  from: Place;
+  to: Place;
+  distanceKm?: number;
+  durationMin?: number;
+  waitingMin: number;
+  freeCancelHours: number;
+  options: VehicleOption[];
+};
+
+/** A popular route with its own SEO page: /transfers/<slug>. */
+export type TransferRoute = {
+  slug: string;
+  from: Place;
+  to: Place;
+  durationMin: number;
+  distanceKm?: number;
+  fromPrice: Money;
+};
+
+// ---------- Packages ----------
+
+export type PackageCard = {
+  id: string;
+  slug: string;
+  title: string;
+  image: string;
+  country: CountryCode;
+  nights: number;
+  days: number;
+  cities: { name: string; nights: number }[];
+  includes: string[];
+  fromPrice: Money;
+  wasPrice?: Money;
+  badge?: string;
+  rating?: number;
+  reviews?: number;
+};
+
+export type ItineraryDay = { day: number; title: string; text: string; image?: string; tags: string[] };
+export type PackageHotel = { name: string; city: string; stars?: number; nights: number; meals: string; image?: string };
+
+export type PackageDetail = PackageCard & {
+  gallery: string[];
+  overview: string;
+  highlights: { title: string; text: string }[];
+  itinerary: ItineraryDay[];
+  hotels: PackageHotel[];
+  inclusions: string[];
+  exclusions: string[];
+  policies: string[];
+  validFrom?: string;
+  validTill?: string;
+  minPax: number;
+  faqs: Faq[];
+};
+
+export type Rooms = { rooms: number; adults: number; childrenWithBed: number; childrenNoBed: number; infants: number };
+
+export type PackageQuote = {
+  packageId: string;
+  date: string;
+  available: boolean;
+  note?: string;
+  currency: string;
+  lines: PriceLine[];
+  total: number;
+  wasTotal?: number;
+};
+
+// ---------- Cart, checkout, bookings ----------
+
+export type CartKind = 'activity' | 'transfer' | 'package';
+
+/** What the browser keeps in its cart. Prices are never trusted: the server re-prices everything. */
+export type CartItem = {
+  key: string;
+  kind: CartKind;
+  /** Activity id, Transfer Rate id or Tour Package id. */
+  refId: string;
+  title: string;
+  image: string;
+  url: string;
+  date: string;
+  time?: string;
+  /** Activity: option + transfer choice. */
+  optionId?: string;
+  optionName?: string;
+  transferId?: string;
+  transferName?: string;
+  pax: Pax;
+  /** Transfer: places and luggage. */
+  fromId?: string;
+  toId?: string;
+  fromName?: string;
+  toName?: string;
+  bags?: number;
+  /** Package: rooms. */
+  rooms?: Rooms;
+  /** Price when added, shown until the server re-prices it. */
+  shownPrice: Money;
+};
+
+export type PricedItem = {
+  key: string;
+  price?: Money;
+  /** Why it can't be booked any more (sold out, date passed). */
+  error?: string;
+  /** What we need from the guest at checkout. */
+  needs: ('flight' | 'pickup' | 'dropoff')[];
+};
+
+export type CartPrice = {
+  currency: string;
+  items: PricedItem[];
+  subtotal: number;
+  discount: number;
+  total: number;
+  /** VAT included in the total. */
+  vat: number;
+  couponApplied?: string;
+  couponError?: string;
+};
+
+export type GuestDetails = {
+  firstName: string;
+  lastName: string;
+  mobile: string;
+  country: string;
+  requests?: string;
+  /** Per cart item key: flight number, pickup address. */
+  items: Record<string, { flight?: string; pickup?: string; dropoff?: string }>;
+};
+
+export type BookingStatus = 'pending_payment' | 'confirmed' | 'on_request' | 'completed' | 'cancelled';
+export type ItemStatus = 'confirmed' | 'on_request' | 'cancelled' | 'completed';
+
+export type Voucher = {
+  ref: string;
+  pickupTime?: string;
+  pickupPlace?: string;
+  meetingPoint?: string;
+  driverName?: string;
+  driverPhone?: string;
+  vehicle?: string;
+  notes?: string;
+};
+
+export type BookingItem = {
+  id: string;
+  kind: CartKind;
+  title: string;
+  image?: string;
+  date: string;
+  time?: string;
+  summary: string;
+  status: ItemStatus;
+  price: Money;
+  voucher?: Voucher;
+  /** Free cancellation until this time (ISO), when it applies. */
+  freeCancelUntil?: string;
+};
+
+export type Booking = {
+  /** What the guest sees, e.g. OV-2612004 (the ClickUrTrip file number). */
+  id: string;
+  createdAt: string;
+  status: BookingStatus;
+  firstDate: string;
+  lastDate: string;
+  items: BookingItem[];
+  total: Money;
+  paid: boolean;
+  /** Unpaid bookings expire at this time. */
+  expiresAt?: string;
+  lead: { name: string; email: string; mobile?: string };
+  payment?: { id: string; method: string; amount: number; currency: string; paidAt: string };
+  invoiceNo?: string;
+};
+
+export type User = { id: string; name: string; email: string; mobile?: string; country?: string; emailVerified: boolean };
+
+/** Display currencies. Prices are charged in the booking's own currency. */
+export type Rates = { base: string; rates: Record<string, number>; updated: string };

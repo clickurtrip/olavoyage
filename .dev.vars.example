@@ -1,0 +1,9 @@
+# Copy this file to .dev.vars for local testing with `npm run cf:dev`.
+# Leave the Bubble token empty (or USE_MOCK=1) to keep using the sample data. Sample login code: 123456.
+USE_MOCK=1
+BUBBLE_API_BASE=https://clickurtrip.com/version-test/api/1.1/wf
+BUBBLE_API_TOKEN=
+SESSION_SECRET=change-me-to-a-long-random-string
+CACHE_PURGE_SECRET=change-me-too
+NOMOD_WEBHOOK_KEY=change-me-three
+ZEPTOMAIL_TOKEN=

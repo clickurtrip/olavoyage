@@ -1,0 +1,359 @@
+// One entry point for every /api/<endpoint> call.
+// - Sample mode (no Bubble settings, or the Bubble workflow isn't built yet): answers from ./mock.ts.
+// - Live mode: forwards to the matching Bubble backend workflow (ov_*) with the private token.
+// Logged-in endpoints read the Bubble user id and email from the signed session cookie and pass them
+// to Bubble themselves, so the browser can never act as another customer.
+import type {
+  ActivityCard, ActivityDetail, Booking, CartItem, Destination, GuestDetails, PackageCard, PackageDetail, Place, TransferRoute, User,
+} from '../../shared/types';
+import { BubbleError, callBubble } from './bubble';
+import { cached, purgeAll } from './cache';
+import type { Env } from './env';
+import { useMock } from './env';
+import { error, json, readParams } from './http';
+import * as mock from './mock';
+import type { Session } from './session';
+import { clearSessionCookie, clearWhoCookie, createSessionCookie, readSession, whoCookie } from './session';
+import { canSend, clearChallengeCookie, createChallenge, verifyChallenge } from './otp';
+import { bookingEmail, otpEmail, sendMail } from './mailer';
+import { saveLead } from './admin/store';
+
+type Ctx = {
+  request: Request;
+  env: Env;
+  params: Record<string, unknown>;
+  uid: string | null;
+  origin: string;
+  /** True when this endpoint answers from the sample data. */
+  mock: boolean;
+  session: Session | null;
+};
+type Handler = (ctx: Ctx) => Promise<Response | unknown>;
+
+/**
+ * Endpoints already built in Bubble. Add a name here once its ov_* workflow is live on the
+ * Bubble version BUBBLE_API_BASE points to; until then it keeps using the sample data.
+ */
+const BUBBLE_LIVE = new Set<string>([]);
+
+const API_VERSION = 'ov-api-2026-11-28';
+const str = (v: unknown) => (typeof v === 'string' ? v : v == null ? '' : String(v));
+const num = (v: unknown, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
+const secureOf = (request: Request) => new URL(request.url).protocol === 'https:';
+const isResponse = (v: unknown): v is Response => v instanceof Response;
+
+/** Bubble may return lists inside a named key ({ activities: [...] }); the site uses the plain list. */
+const listOf = <T>(data: unknown, key: string): T[] =>
+  (Array.isArray(data) ? data : ((data as Record<string, unknown> | null)?.[key] ?? [])) as T[];
+
+/** Short "source / medium · campaign" line plus the full JSON, stored on the ClickUrTrip query. */
+function attributionForBubble(a: unknown): { source?: string; attribution?: string } {
+  if (!a || typeof a !== 'object') return {};
+  const { first, last } = a as { first?: Record<string, string>; last?: Record<string, string> };
+  const t = last ?? first;
+  if (!t) return {};
+  const src = t.utm_source || t.source || 'direct';
+  const med = t.utm_medium || t.medium || '';
+  const line = [`${src}${med ? ` / ${med}` : ''}`, t.utm_campaign, t.landing?.split('?')[0], t.device].filter(Boolean).join(' · ');
+  return { source: line.slice(0, 300), attribution: JSON.stringify(a).slice(0, 5000) };
+}
+
+// ---------- Cached public catalogue (same answer for everyone) ----------
+
+const loadDestinations = (env: Env) =>
+  cached('destinations', {}, async () =>
+    useMock(env) || !BUBBLE_LIVE.has('destinations') ? mock.destinations() : listOf<Destination>(await callBubble(env, 'ov_destinations', {}), 'destinations'),
+  );
+
+const loadActivities = (env: Env, p: { city?: string; category?: string; country?: string }) =>
+  cached('activities', p, async () =>
+    useMock(env) || !BUBBLE_LIVE.has('activities') ? mock.activities(p) : listOf<ActivityCard>(await callBubble(env, 'ov_activities_list', p), 'activities'),
+  );
+
+const loadActivity = (env: Env, slug: string) =>
+  cached('activity', { slug }, async () =>
+    useMock(env) || !BUBBLE_LIVE.has('activity') ? mock.activity(slug) : ((await callBubble<{ activity?: ActivityDetail }>(env, 'ov_activity_detail', { slug }))?.activity ?? null),
+  );
+
+const loadPlaces = (env: Env) =>
+  cached('transfer_places', {}, async () =>
+    useMock(env) || !BUBBLE_LIVE.has('transfer_places') ? mock.transferPlaces() : listOf<Place>(await callBubble(env, 'ov_transfer_places', {}), 'places'),
+  );
+
+const loadRoutes = (env: Env) =>
+  cached('transfer_routes', {}, async () =>
+    useMock(env) || !BUBBLE_LIVE.has('transfer_routes') ? mock.transferRoutes() : listOf<TransferRoute>(await callBubble(env, 'ov_transfer_routes', {}), 'routes'),
+  );
+
+const loadPackages = (env: Env, p: { country?: string }) =>
+  cached('packages', p, async () =>
+    useMock(env) || !BUBBLE_LIVE.has('packages') ? mock.packages(p) : listOf<PackageCard>(await callBubble(env, 'ov_packages_list', p), 'packages'),
+  );
+
+const loadPackage = (env: Env, slug: string) =>
+  cached('package', { slug }, async () =>
+    useMock(env) || !BUBBLE_LIVE.has('package') ? mock.packageDetail(slug) : ((await callBubble<{ package?: PackageDetail }>(env, 'ov_package_detail', { slug }))?.package ?? null),
+  );
+
+const PUBLIC_CACHED: Record<string, Handler> = {
+  destinations: async ({ env }) => loadDestinations(env),
+  categories: async () => mock.categories(),
+  activities: async ({ env, params }) => loadActivities(env, { city: str(params.city), category: str(params.category), country: str(params.country) }),
+  activity: async ({ env, params }) => (await loadActivity(env, str(params.slug))) ?? error(404, "We couldn't find that experience.", 'not_found'),
+  transfer_places: async ({ env }) => loadPlaces(env),
+  transfer_routes: async ({ env }) => loadRoutes(env),
+  packages: async ({ env, params }) => loadPackages(env, { country: str(params.country) }),
+  package: async ({ env, params }) => (await loadPackage(env, str(params.slug))) ?? error(404, "We couldn't find that package.", 'not_found'),
+  rates: async ({ env, mock: m }) => cached('rates', {}, async () => (m ? mock.rates() : callBubble(env, 'ov_rates', {}))),
+};
+
+// ---------- Public, live (prices and availability change) ----------
+
+const PUBLIC: Record<string, Handler> = {
+  activity_quote: async ({ env, params, mock: m }) => {
+    const p = {
+      activityId: str(params.activityId), optionId: str(params.optionId), transferId: str(params.transferId), date: str(params.date),
+      adults: num(params.adults, 1), children: num(params.children), infants: num(params.infants),
+    };
+    const q = m ? mock.activityQuote(p) : await callBubble(env, 'ov_activity_quote', p);
+    return q ?? error(404, "We couldn't find that experience.", 'not_found');
+  },
+
+  transfer_search: async ({ env, params, mock: m }) => {
+    const p = { from: str(params.from), to: str(params.to), date: str(params.date), time: str(params.time), pax: num(params.pax, 1), bags: num(params.bags) };
+    if (!p.from || !p.to) return error(400, 'Please choose where we pick you up and where you are going.', 'missing_places');
+    if (p.from === p.to) return error(400, 'Pickup and drop-off are the same place.', 'same_place');
+    const r = m ? mock.transferSearch(p) : await callBubble(env, 'ov_transfer_search', p);
+    return r ?? error(404, "We don't cover that route yet. Message us on WhatsApp for a quote.", 'no_route');
+  },
+
+  package_quote: async ({ env, params, mock: m }) => {
+    const p = {
+      packageId: str(params.packageId), date: str(params.date), rooms: num(params.rooms, 1), adults: num(params.adults, 2),
+      childrenWithBed: num(params.childrenWithBed), childrenNoBed: num(params.childrenNoBed), infants: num(params.infants),
+    };
+    const q = m ? mock.packageQuote(p) : await callBubble(env, 'ov_package_quote', p);
+    return q ?? error(404, "We couldn't find that package.", 'not_found');
+  },
+
+  /** Re-prices the whole cart (never trusts browser prices). */
+  cart_price: async ({ env, params, mock: m }) => {
+    const items = Array.isArray(params.items) ? (params.items as CartItem[]).slice(0, 20) : [];
+    const coupon = str(params.coupon);
+    return m ? mock.cartPrice(items, coupon) : callBubble(env, 'ov_cart_price', { items: JSON.stringify(items), coupon });
+  },
+
+  otp_send: async ({ env, params, mock: m, request }) => {
+    const email = str(params.email).trim().toLowerCase();
+    if (!/^\S+@\S+\.\S+$/.test(email)) return error(400, 'Please enter a valid email address.', 'invalid_email');
+    if (m && !env.ZEPTOMAIL_TOKEN) return mock.otpSend(email);
+    if (!(await canSend(email))) return error(429, 'Please wait 30 seconds before asking for another code.', 'too_soon');
+    if (!env.ZEPTOMAIL_TOKEN) return error(503, 'Email login is not available right now. Please try again later.', 'mail_not_ready');
+    const { code, cookie } = await createChallenge(env, email, secureOf(request));
+    await sendMail(env, { email }, `${code} is your Ola Voyage login code`, otpEmail(code));
+    return json({ sent: true }, { headers: { 'set-cookie': cookie } });
+  },
+
+  otp_verify: async ({ env, params, request, mock: m }) => {
+    const email = str(params.email).trim().toLowerCase();
+    const code = str(params.code).trim();
+    const name = str(params.name).trim();
+    const secure = secureOf(request);
+    if (m && !env.ZEPTOMAIL_TOKEN) {
+      const user = mock.otpVerify(email, code, name);
+      if (!user) return error(401, 'That code is not right. Please check and try again.', 'invalid_otp');
+      return loggedIn(env, user, secure);
+    }
+    const check = await verifyChallenge(env, request, email, code);
+    if (check !== 'ok') {
+      const messages: Record<string, [number, string]> = {
+        no_code: [400, 'Please ask for a new code.'],
+        expired: [400, 'That code has expired. Please ask for a new one.'],
+        wrong: [401, 'That code is not right. Please check and try again.'],
+        locked: [429, 'Too many wrong tries. Please ask for a new code.'],
+      };
+      const [status, message] = messages[check];
+      return error(status, message, `otp_${check}`);
+    }
+    // Bubble finds or creates the traveller as an Ola Voyage B2C customer (own ledger).
+    if (m) return loggedIn(env, mock.otpVerify(email, '123456', name)!, secure, [clearChallengeCookie()]);
+    const c = await callBubble<{ userId?: string; name?: string; email?: string; mobile?: string; country?: string; deleted?: boolean }>(env, 'ov_customer_login', { email, name });
+    if (!c?.userId) return error(502, "We couldn't log you in. Please try again.", 'login_failed');
+    if (c.deleted) return error(403, "This account can't be used. Please use a different email.", 'account_closed');
+    const user: User = { id: c.userId, name: c.name || name || email.split('@')[0], email: c.email || email, mobile: c.mobile || undefined, country: c.country || undefined, emailVerified: true };
+    return loggedIn(env, user, secure, [clearChallengeCookie()]);
+  },
+
+  logout: async () => {
+    const headers = new Headers();
+    headers.append('set-cookie', clearSessionCookie());
+    headers.append('set-cookie', clearWhoCookie());
+    return json({ ok: true }, { headers });
+  },
+
+  /** Bubble calls this when staff change a rate, an activity or a package. */
+  cache_purge: async ({ env, request }) => {
+    const auth = request.headers.get('authorization');
+    if (!env.CACHE_PURGE_SECRET || auth !== `Bearer ${env.CACHE_PURGE_SECRET}`) return error(401, 'Unauthorized');
+    await purgeAll();
+    return { purged: true };
+  },
+
+  /**
+   * Nomod's webhook (backup for customers who close the browser before returning).
+   * The body is never trusted: we only read the booking reference and ask Bubble, which asks Nomod.
+   */
+  nomod_webhook: async ({ env, params, request, mock: m }) => {
+    const key = new URL(request.url).searchParams.get('key');
+    if (!env.NOMOD_WEBHOOK_KEY || key !== env.NOMOD_WEBHOOK_KEY) return error(401, 'Unauthorized');
+    const data = (params.data ?? params) as Record<string, unknown>;
+    const booking = str(data.reference_id ?? data.referenceId ?? (data.metadata as Record<string, unknown> | undefined)?.booking);
+    if (!/^OV-\d+$/.test(booking) || m) return { ok: true, ignored: true };
+    const r = await callBubble<{ paid?: boolean; first?: boolean; email?: string; name?: string; booking?: Booking }>(env, 'ov_payment_verify', { booking, source: 'webhook' });
+    if (r?.paid && r.first && r.email && r.booking) await mailBooking(env, r.email, r.name, r.booking);
+    return { ok: true };
+  },
+};
+
+async function loggedIn(env: Env, user: User, secure: boolean, extra: string[] = []) {
+  const profile = { name: user.name, email: user.email, mobile: user.mobile, city: user.country };
+  const headers = new Headers();
+  for (const c of [...extra, await createSessionCookie(env, user.id, secure, profile), whoCookie(user.name || user.email, secure)]) headers.append('set-cookie', c);
+  return json({ user }, { headers });
+}
+
+async function mailBooking(env: Env, email: string, name: string | undefined, b: Booking) {
+  try {
+    await sendMail(env, { email, name }, `Booking confirmed: ${b.id}`, bookingEmail(b, name));
+  } catch (e) {
+    console.error('booking email', e);
+  }
+}
+
+// ---------- Logged-in ----------
+
+const PRIVATE: Record<string, Handler> = {
+  me: async ({ uid, session, request, mock: m }) => {
+    const p = session?.p;
+    if (!p) return m ? mock.me(uid!) : error(401, 'Please log in to continue.', 'login_required');
+    const user: User = { id: uid!, name: p.name, email: p.email, mobile: p.mobile, country: p.city, emailVerified: true };
+    return json(user, { headers: { 'set-cookie': whoCookie(p.name || p.email, secureOf(request)) } });
+  },
+
+  booking_create: async ({ env, uid, params, session, mock: m }) => {
+    const items = Array.isArray(params.items) ? (params.items as CartItem[]).slice(0, 20) : [];
+    const guest = params.guest as GuestDetails | undefined;
+    const email = session?.p?.email ?? '';
+    if (!items.length) return error(400, 'Your cart is empty.', 'empty_cart');
+    if (!guest?.firstName?.trim() || !guest.lastName?.trim()) return error(400, 'Please enter the lead guest’s first and last name.', 'missing_name');
+    if (!/^\+?[0-9 ]{8,16}$/.test(guest.mobile ?? '')) return error(400, 'Please enter a mobile number with country code, e.g. +971 50 123 4567.', 'invalid_mobile');
+    const coupon = str(params.coupon);
+    let booking: Booking;
+    if (m) {
+      const r = mock.bookingCreate(uid!, email, items, guest, coupon);
+      if ('error' in r) return error(400, r.error, 'not_available');
+      booking = r;
+    } else {
+      const r = await callBubble<{ booking?: Booking; error?: string; existing?: boolean }>(env, 'ov_booking_create', {
+        user_id: uid, email, items: JSON.stringify(items), guest: JSON.stringify(guest), coupon, ...attributionForBubble(params.attribution),
+      });
+      if (!r?.booking) return error(400, r?.error || "We couldn't create your booking. Please try again.", 'booking_failed');
+      booking = r.booking;
+    }
+    await saveLead(env, 'booking', booking.id, email, booking.total.amount, params.attribution);
+    return { booking };
+  },
+
+  payment_link_create: async ({ env, uid, params, origin, session, mock: m }) => {
+    const id = str(params.bookingId);
+    if (m) return mock.paymentLinkCreate(uid!, id, origin) ?? error(404, 'Booking not found.');
+    const r = await callBubble<{ url?: string; paid?: boolean; error?: string }>(env, 'ov_payment_link_create', {
+      booking: id, email: session?.p?.email ?? '',
+      success_url: `${origin}/payment/return?booking=${encodeURIComponent(id)}`,
+      failure_url: `${origin}/payment/return?booking=${encodeURIComponent(id)}&failed=1`,
+      cancel_url: `${origin}/checkout?booking=${encodeURIComponent(id)}`,
+    });
+    if (r?.paid) return { paid: true };
+    if (!r?.url) return error(502, r?.error || "We couldn't open the payment page. Please try again.", 'payment_link_failed');
+    return { url: r.url };
+  },
+
+  payment_verify: async ({ env, uid, params, session, mock: m }) => {
+    const id = str(params.bookingId);
+    const email = session?.p?.email ?? '';
+    if (m) {
+      const r = mock.paymentVerify(uid!, id);
+      if (!r) return error(404, 'Booking not found.');
+      const b = mock.bookingDetail(uid!, id);
+      if (r.first && b && env.ZEPTOMAIL_TOKEN) await mailBooking(env, email, session?.p?.name, b);
+      return { paid: r.paid, status: r.status, booking: b };
+    }
+    const r = await callBubble<{ paid?: boolean; first?: boolean; booking?: Booking }>(env, 'ov_payment_verify', { booking: id, email, source: 'return' });
+    if (r?.paid && r.first && r.booking) await mailBooking(env, email, session?.p?.name, r.booking);
+    return { paid: !!r?.paid, status: r?.booking?.status ?? 'pending_payment', booking: r?.booking };
+  },
+
+  bookings_list: async ({ env, uid, session, mock: m }) =>
+    m ? mock.bookingsList(uid!) : listOf<Booking>(await callBubble(env, 'ov_bookings_list', { email: session?.p?.email ?? '' }), 'bookings'),
+
+  booking_detail: async ({ env, uid, params, session, mock: m }) => {
+    const id = str(params.id);
+    const b = m ? mock.bookingDetail(uid!, id) : (await callBubble<{ booking?: Booking }>(env, 'ov_booking_detail', { booking: id, email: session?.p?.email ?? '' }))?.booking;
+    return b ?? error(404, "We couldn't find that booking.", 'not_found');
+  },
+
+  booking_cancel: async ({ env, uid, params, session, mock: m }) => {
+    const id = str(params.id);
+    const r = m ? mock.bookingCancel(uid!, id) : await callBubble(env, 'ov_booking_cancel', { booking: id, email: session?.p?.email ?? '', item: str(params.itemId) });
+    return r ?? error(404, "We couldn't find that booking.", 'not_found');
+  },
+};
+
+// ---------- Data for server-side SEO (same cached answers as the pages) ----------
+
+const quiet = async <T>(f: () => Promise<T>, fallback: T): Promise<T> => {
+  try {
+    return await f();
+  } catch {
+    return fallback;
+  }
+};
+export const seoData = {
+  destinations: (env: Env) => quiet(() => loadDestinations(env), [] as Destination[]),
+  activities: (env: Env, city?: string) => quiet(() => loadActivities(env, { city }), [] as ActivityCard[]),
+  activity: (env: Env, slug: string) => quiet(() => loadActivity(env, slug), null as ActivityDetail | null),
+  routes: (env: Env) => quiet(() => loadRoutes(env), [] as TransferRoute[]),
+  packages: (env: Env) => quiet(() => loadPackages(env, {}), [] as PackageCard[]),
+  package: (env: Env, slug: string) => quiet(() => loadPackage(env, slug), null as PackageDetail | null),
+};
+
+export async function handle(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+  const name = url.pathname.replace(/^\/api\/?/, '').replace(/\/+$/, '');
+
+  if (name === 'health')
+    return json({
+      ok: true, version: API_VERSION, mode: useMock(env) ? 'mock' : 'bubble', bubbleEndpoints: [...BUBBLE_LIVE],
+      settings: {
+        BUBBLE_API_BASE: !!env.BUBBLE_API_BASE, BUBBLE_API_TOKEN: !!env.BUBBLE_API_TOKEN, SESSION_SECRET: !!env.SESSION_SECRET,
+        ADMIN_DB: !!env.ADMIN_DB, ZEPTOMAIL_TOKEN: !!env.ZEPTOMAIL_TOKEN, NOMOD_WEBHOOK_KEY: !!env.NOMOD_WEBHOOK_KEY, USE_MOCK: env.USE_MOCK === '1',
+      },
+    });
+
+  const handler = PUBLIC_CACHED[name] ?? PUBLIC[name] ?? PRIVATE[name];
+  if (!handler) return error(404, `Unknown endpoint: ${name}`, 'unknown_endpoint');
+
+  const session = await readSession(env, request);
+  if (PRIVATE[name] && !session) return error(401, 'Please log in to continue.', 'login_required');
+
+  try {
+    const params = await readParams(request);
+    const m = useMock(env) || !BUBBLE_LIVE.has(name);
+    const result = await handler({ request, env, params, uid: session?.uid ?? null, origin: url.origin, mock: m, session });
+    return isResponse(result) ? result : json(result);
+  } catch (e) {
+    if (e instanceof BubbleError) return error(e.status >= 500 ? 502 : e.status, e.message, 'bubble_error');
+    console.error(e);
+    return error(500, 'Something went wrong. Please try again.');
+  }
+}

@@ -1,0 +1,34 @@
+// Cloudflare Worker entry: /api/* goes to the server layer; everything else is
+// the website from dist/ (unknown paths fall back to index.html for the app).
+// Page HTML gets its SEO details (title, description, preview, structured data) written in per page,
+// using the admin panel's settings (olavoyage.ae/admin, stored in D1).
+import type { Env } from '../functions/_lib/env';
+import { handleAdmin, serveMedia } from '../functions/_lib/admin/api';
+import { handle } from '../functions/_lib/router';
+import { catalogPages, llmsTxt, redirectFor, robotsTxt, sitemapImagesXml, sitemapPagesXml, sitemapXml, withSeo } from '../functions/_lib/seo';
+
+type WorkerEnv = Env & { ASSETS: Fetcher };
+
+export default {
+  async fetch(request: Request, env: WorkerEnv): Promise<Response> {
+    const url = new URL(request.url);
+    const { pathname } = url;
+    // One address for search engines: www.olavoyage.ae → olavoyage.ae.
+    if (url.hostname === 'www.olavoyage.ae') return Response.redirect(`https://olavoyage.ae${pathname}${url.search}`, 301);
+    if (pathname.startsWith('/api/admin/')) return handleAdmin(request, env, () => catalogPages(env));
+    if (pathname.startsWith('/api/')) return handle(request, env);
+    if (pathname.startsWith('/media/')) return serveMedia(env, pathname.slice(7));
+    if (pathname === '/robots.txt') return robotsTxt(env);
+    if (pathname === '/sitemap.xml') return sitemapXml(request, env);
+    if (pathname === '/sitemap-pages.xml') return sitemapPagesXml(request, env);
+    if (pathname === '/sitemap-images.xml') return sitemapImagesXml(request, env);
+    if (pathname === '/llms.txt') return llmsTxt(request, env);
+    if (request.method === 'GET' && !pathname.startsWith('/admin')) {
+      const redirect = await redirectFor(env, request);
+      if (redirect) return redirect;
+    }
+    const res = await env.ASSETS.fetch(request);
+    const isPage = request.method === 'GET' && !/\.[a-z0-9]{2,5}$/i.test(pathname) && (res.headers.get('content-type') ?? '').includes('text/html');
+    return isPage ? withSeo(request, env, res) : res;
+  },
+} satisfies ExportedHandler<WorkerEnv>;
