@@ -20,9 +20,12 @@ export default function Home() {
   return (
     <Layout>
       <div className="wrap">
-        <section className="relative mt-[18px] flex min-h-[540px] items-end overflow-hidden rounded-3xl text-white max-sm:rounded-[18px]">
-          <img src="/images/demo/hero-dubai.jpg" alt="Dubai skyline at dusk with the Burj Khalifa" className="absolute inset-0 size-full object-cover" fetchPriority="high" />
-          <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(10,14,20,.05)_0%,rgba(10,14,20,.25)_45%,rgba(10,14,20,.8)_100%)]" />
+        <section className="relative z-10 mt-[18px] flex min-h-[540px] items-end text-white">
+          {/* Only the photo is clipped to the rounded corners, so search dropdowns can open past the edge. */}
+          <div className="absolute inset-0 overflow-hidden rounded-3xl max-sm:rounded-[18px]">
+            <img src="/images/demo/hero-dubai.jpg" alt="Dubai skyline at dusk with the Burj Khalifa" className="absolute inset-0 size-full object-cover" fetchPriority="high" />
+            <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(10,14,20,.05)_0%,rgba(10,14,20,.25)_45%,rgba(10,14,20,.8)_100%)]" />
+          </div>
           <div className="relative flex w-full flex-col gap-5 p-5 sm:p-10">
             <Pill tone="dark" className="self-start"><Ticket className="size-3.5 text-lime" />Booked direct with the operator</Pill>
             <h1 className="max-w-[16ch] text-[clamp(32px,5vw,58px)] leading-[1.04] font-extrabold">

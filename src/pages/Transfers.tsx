@@ -147,9 +147,12 @@ export default function Transfers() {
 
   return (
     <Layout>
-      <section className="relative flex min-h-[420px] items-end overflow-hidden text-white">
-        <img src="/images/demo/hero-transfer.jpg" alt="Cars on Sheikh Zayed Road, Dubai" className="absolute inset-0 size-full object-cover" fetchPriority="high" />
-        <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(8,12,10,.35),rgba(8,12,10,.82))]" />
+      <section className="relative z-10 flex min-h-[420px] items-end text-white">
+        {/* Only the photo is clipped, so the place, date and time dropdowns can open below the banner. */}
+        <div className="absolute inset-0 overflow-hidden">
+          <img src="/images/demo/hero-transfer.jpg" alt="Cars on Sheikh Zayed Road, Dubai" className="absolute inset-0 size-full object-cover" fetchPriority="high" />
+          <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(8,12,10,.35),rgba(8,12,10,.82))]" />
+        </div>
         <div className="wrap relative flex flex-col gap-4 py-10">
           <h1 className="text-[clamp(30px,4.4vw,50px)] leading-[1.05] font-extrabold">{title}</h1>
           <p className="max-w-[56ch] text-white/85">Fixed price per car, including taxes, tolls and meet &amp; greet. 60 minutes of free waiting at airports.</p>
