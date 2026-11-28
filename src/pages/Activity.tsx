@@ -56,11 +56,10 @@ export function Gallery({ images, alt }: { images: string[]; alt: string }) {
   );
 }
 
-function BookingCard({ a }: { a: ActivityDetail }) {
+function BookingCard({ a, optionId, onChangeOption }: { a: ActivityDetail; optionId: string; onChangeOption: () => void }) {
   const nav = useNavigate();
   const cart = useCart();
   const { fmt } = useCurrency();
-  const [optionId, setOptionId] = useState(a.options[0]?.id ?? '');
   const option = a.options.find((o) => o.id === optionId) ?? a.options[0];
   const [transferId, setTransferId] = useState(option?.transfers[0]?.id ?? 'none');
   const [date, setDate] = useState('');
@@ -112,12 +111,13 @@ function BookingCard({ a }: { a: ActivityDetail }) {
           </div>
         </div>
         {a.options.length > 1 && (
-          <label className="flex flex-col gap-0.5 rounded-xl border border-line px-3.5 py-2">
-            <small className="text-xs text-muted">Option</small>
-            <select value={optionId} onChange={(e) => setOptionId(e.target.value)} className="border-0 bg-transparent p-0 text-[14.5px] font-semibold outline-none">
-              {a.options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-            </select>
-          </label>
+          <div className="flex items-center justify-between gap-3 rounded-xl bg-lime-soft px-3.5 py-2.5">
+            <div className="min-w-0">
+              <small className="block text-xs text-lime-d">Your option</small>
+              <b className="block truncate text-[14.5px]">{option.name}</b>
+            </div>
+            <button type="button" onClick={onChangeOption} className="shrink-0 text-sm font-semibold text-lime-d underline">Change</button>
+          </div>
         )}
         <div className="rounded-xl border border-line">
           <GuestsField summary={paxText(pax)} label="Who's travelling?">
@@ -190,6 +190,11 @@ export default function Activity() {
   const { city, slug } = useParams();
   const { data: a, error, loading, reload } = useAsync(() => api.activity(slug!), [slug]);
   const bookRef = useRef<HTMLDivElement>(null);
+  const optionsRef = useRef<HTMLElement>(null);
+  const [optionId, setOptionId] = useState('');
+  useEffect(() => {
+    if (a && !a.options.some((o) => o.id === optionId)) setOptionId(a.options[0]?.id ?? '');
+  }, [a, optionId]);
   useTitle(a ? `${a.name} · Ola Voyage` : 'Ola Voyage');
   useEffect(() => {
     if (a) track('view_item', { item_name: a.name, item_category: 'activity', value: a.fromPrice.amount, currency: a.fromPrice.currency });
@@ -239,21 +244,32 @@ export default function Activity() {
                   })}
                 </div>
 
-                <section className="flex flex-col gap-3.5 border-b border-line py-6">
-                  <h2 className="text-[21px] font-extrabold">Options</h2>
-                  {a.options.map((o) => (
-                    <div key={o.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 rounded-[14px] border-[1.5px] border-line p-4">
-                      <div>
-                        <h3 className="text-base">{o.name}</h3>
-                        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[12.5px] text-ink2">{o.features.map((f) => <span key={f} className="inline-flex items-center gap-1"><Check className="size-[15px] text-lime-d" />{f}</span>)}</div>
-                      </div>
-                      <div className="text-right">
-                        {o.wasAdult && <Price value={o.wasAdult} className="block text-xs text-muted line-through" />}
-                        <Price value={o.adult} className="font-display text-[19px] font-extrabold" />
-                        <small className="block text-xs text-muted">{o.perVehicle ? 'per vehicle' : 'per adult'}</small>
-                      </div>
-                    </div>
-                  ))}
+                <section ref={optionsRef} className="flex scroll-mt-[140px] flex-col gap-3.5 border-b border-line py-6">
+                  <h2 className="text-[21px] font-extrabold">Choose your option</h2>
+                  <div role="radiogroup" aria-label="Options" className="flex flex-col gap-3">
+                    {a.options.map((o) => {
+                      const on = o.id === optionId;
+                      return (
+                        <button key={o.id} type="button" role="radio" aria-checked={on}
+                          onClick={() => { setOptionId(o.id); if (window.innerWidth < 1024) bookRef.current?.scrollIntoView({ behavior: 'smooth' }); }}
+                          className={cn('grid grid-cols-[22px_minmax(0,1fr)_auto] items-center gap-x-3.5 rounded-[14px] border-[1.5px] p-4 text-left transition', on ? 'border-lime-d bg-lime-soft' : 'border-line hover:border-ink2')}>
+                          <span className={cn('grid size-[22px] place-items-center rounded-full border-2', on ? 'border-lime-d bg-lime-d' : 'border-line-strong bg-white')}>
+                            {on && <Check className="size-3.5 text-white" strokeWidth={3} />}
+                          </span>
+                          <div className="min-w-0">
+                            <h3 className="text-base">{o.name}</h3>
+                            {o.description && <p className="text-[13px] text-muted">{o.description}</p>}
+                            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[12.5px] text-ink2">{o.features.map((f) => <span key={f} className="inline-flex items-center gap-1"><Check className="size-[15px] text-lime-d" />{f}</span>)}</div>
+                          </div>
+                          <div className="text-right">
+                            {o.wasAdult && <Price value={o.wasAdult} className="block text-xs text-muted line-through" />}
+                            <Price value={o.adult} className="font-display text-[19px] font-extrabold" />
+                            <small className="block text-xs text-muted">{o.perVehicle ? 'per vehicle' : 'per adult'}</small>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
                   <button type="button" className="self-start text-sm font-semibold text-lime-d underline lg:hidden" onClick={() => bookRef.current?.scrollIntoView({ behavior: 'smooth' })}>Check availability</button>
                 </section>
 
@@ -275,7 +291,7 @@ export default function Activity() {
                   {a.faqs.length > 0 && <Accordion title="Frequently asked questions"><div className="flex flex-col gap-3">{a.faqs.map((f) => <div key={f.q}><b className="block text-ink">{f.q}</b><p>{f.a}</p></div>)}</div></Accordion>}
                 </section>
               </div>
-              <div ref={bookRef}><BookingCard a={a} /></div>
+              <div ref={bookRef} className="scroll-mt-[140px]">{optionId && <BookingCard a={a} optionId={optionId} onChangeOption={() => optionsRef.current?.scrollIntoView({ behavior: 'smooth' })} />}</div>
             </div>
             {a.related.length > 0 && (
               <section className="border-t border-line py-10">
