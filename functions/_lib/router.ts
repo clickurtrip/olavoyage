@@ -230,6 +230,22 @@ async function mailBooking(env: Env, email: string, name: string | undefined, b:
   }
 }
 
+// ---------- Sample bookings shared by every copy of the Worker (D1), only in sample mode ----------
+
+const MOCK_TABLE = 'CREATE TABLE IF NOT EXISTS mock_bookings (id TEXT PRIMARY KEY, uid TEXT NOT NULL, data TEXT NOT NULL, at TEXT)';
+async function withMockBookings<T>(env: Env, uid: string, run: () => T): Promise<T> {
+  const d1 = env.ADMIN_DB;
+  if (!d1) return run();
+  await d1.prepare(MOCK_TABLE).run();
+  const { results } = await d1.prepare('SELECT data FROM mock_bookings WHERE uid = ? ORDER BY at DESC').bind(uid).all<{ data: string }>();
+  mock.setUserBookings(uid, results.map((r) => JSON.parse(r.data) as Booking));
+  const out = run();
+  const list = mock.userBookings(uid);
+  if (list.length)
+    await d1.batch(list.map((b) => d1.prepare('INSERT INTO mock_bookings (id, uid, data, at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data').bind(b.id, uid, JSON.stringify(b), b.createdAt)));
+  return out;
+}
+
 // ---------- Logged-in ----------
 
 const PRIVATE: Record<string, Handler> = {
@@ -250,7 +266,7 @@ const PRIVATE: Record<string, Handler> = {
     const coupon = str(params.coupon);
     let booking: Booking;
     if (m) {
-      const r = mock.bookingCreate(uid!, email, items, guest, coupon);
+      const r = await withMockBookings(env, uid!, () => mock.bookingCreate(uid!, email, items, guest, coupon));
       if ('error' in r) return error(400, r.error, 'not_available');
       booking = r;
     } else {
@@ -266,7 +282,7 @@ const PRIVATE: Record<string, Handler> = {
 
   payment_link_create: async ({ env, uid, params, origin, session, mock: m }) => {
     const id = str(params.bookingId);
-    if (m) return mock.paymentLinkCreate(uid!, id, origin) ?? error(404, 'Booking not found.');
+    if (m) return (await withMockBookings(env, uid!, () => mock.paymentLinkCreate(uid!, id, origin))) ?? error(404, 'Booking not found.');
     const r = await callBubble<{ url?: string; paid?: boolean; error?: string }>(env, 'ov_payment_link_create', {
       booking: id, email: session?.p?.email ?? '',
       success_url: `${origin}/payment/return?booking=${encodeURIComponent(id)}`,
@@ -282,7 +298,7 @@ const PRIVATE: Record<string, Handler> = {
     const id = str(params.bookingId);
     const email = session?.p?.email ?? '';
     if (m) {
-      const r = mock.paymentVerify(uid!, id);
+      const r = await withMockBookings(env, uid!, () => mock.paymentVerify(uid!, id));
       if (!r) return error(404, 'Booking not found.');
       const b = mock.bookingDetail(uid!, id);
       if (r.first && b && env.ZEPTOMAIL_TOKEN) await mailBooking(env, email, session?.p?.name, b);
@@ -294,17 +310,17 @@ const PRIVATE: Record<string, Handler> = {
   },
 
   bookings_list: async ({ env, uid, session, mock: m }) =>
-    m ? mock.bookingsList(uid!) : listOf<Booking>(await callBubble(env, 'ov_bookings_list', { email: session?.p?.email ?? '' }), 'bookings'),
+    m ? withMockBookings(env, uid!, () => mock.bookingsList(uid!)) : listOf<Booking>(await callBubble(env, 'ov_bookings_list', { email: session?.p?.email ?? '' }), 'bookings'),
 
   booking_detail: async ({ env, uid, params, session, mock: m }) => {
     const id = str(params.id);
-    const b = m ? mock.bookingDetail(uid!, id) : (await callBubble<{ booking?: Booking }>(env, 'ov_booking_detail', { booking: id, email: session?.p?.email ?? '' }))?.booking;
+    const b = m ? await withMockBookings(env, uid!, () => mock.bookingDetail(uid!, id)) : (await callBubble<{ booking?: Booking }>(env, 'ov_booking_detail', { booking: id, email: session?.p?.email ?? '' }))?.booking;
     return b ?? error(404, "We couldn't find that booking.", 'not_found');
   },
 
   booking_cancel: async ({ env, uid, params, session, mock: m }) => {
     const id = str(params.id);
-    const r = m ? mock.bookingCancel(uid!, id) : await callBubble(env, 'ov_booking_cancel', { booking: id, email: session?.p?.email ?? '', item: str(params.itemId) });
+    const r = m ? await withMockBookings(env, uid!, () => mock.bookingCancel(uid!, id)) : await callBubble(env, 'ov_booking_cancel', { booking: id, email: session?.p?.email ?? '', item: str(params.itemId) });
     return r ?? error(404, "We couldn't find that booking.", 'not_found');
   },
 };

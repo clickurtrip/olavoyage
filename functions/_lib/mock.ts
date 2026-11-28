@@ -220,7 +220,10 @@ export const rates = (): Rates => ({ base: CUR, rates: MOCK_RATES, updated: toda
 
 const users = new Map<string, User>();
 const bookings = new Map<string, Booking[]>();
-let seq = 2612000;
+
+/** Sample bookings are also saved in D1 by the router (Cloudflare runs many copies of the Worker). */
+export const setUserBookings = (uid: string, list: Booking[]) => bookings.set(uid, list);
+export const userBookings = (uid: string) => bookings.get(uid) ?? [];
 
 export function otpSend(_email: string) {
   return { sent: true, hint: 'Sample mode: the code is 123456.' };
@@ -241,7 +244,7 @@ export function bookingCreate(uid: string, email: string, items: CartItem[], gue
   const bad = price.items.find((p) => p.error);
   if (bad) return { error: bad.error! };
   if (!items.length) return { error: 'Your cart is empty.' };
-  const id = `OV-${++seq}`;
+  const id = `OV-26${String(Date.now()).slice(-6)}`;
   const dates = items.map((i) => i.date).sort();
   const lineItems: BookingItem[] = items.map((i, n) => ({
     id: `${id}-${n + 1}`,
