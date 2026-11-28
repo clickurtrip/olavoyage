@@ -8,6 +8,11 @@ compatibility_date = "2026-11-01"
 # Keep variables added in the dashboard when a new version is deployed.
 keep_vars = true
 
+# Build the site before every deploy, so `npx wrangler deploy` works even when
+# Cloudflare's "Build command" setting is empty.
+[build]
+command = "npm run build"
+
 # Not secret. Leave BUBBLE_API_BASE empty (or set USE_MOCK=1) to run on sample data.
 # Test version: https://clickurtrip.com/version-test/api/1.1/wf  ·  Live: https://clickurtrip.com/api/1.1/wf
 [vars]
