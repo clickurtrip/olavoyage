@@ -47,7 +47,8 @@ Ola Voyage is its own office in ClickUrTrip (**Ola Voyage Tourism Llc Soc**, own
 
 ### `ov_activity_quote`
 **In:** `activityId`, `optionId`, `transferId` (`none` / `shared` / `private` or the Transfer Type id), `date`, `adults`, `children`, `infants`.
-**Out:** `ActivityQuote`: `available`, `note` (why not), `slots[]` (`time`, `left`, `soldOut`) when the option is timed, `lines[]`, `total`, `wasTotal`, `freeCancelUntil`.
+**Out:** `ActivityQuote`: `available`, `note` (why not), `slots[]` (`time`, `left`, `soldOut`) when the option is timed, `lines[]`, `total`, `wasTotal`, `freeCancelUntil`, `freeCancelHours` (e.g. 24), `country` (`AE`/`KE`).
+Times are shown to travellers in the tour's own local time, labelled ("15:00 Dubai time", "Kenya time"). Booking items also carry `country` for this.
 Rules: closed weekdays and operational dates from the Activity; min/max pax; child/infant ages; private transfer per vehicle (`seats`); Rayna-linked tours: slots from Rayna (decision pending: live or "on request").
 
 ### `ov_transfer_search`

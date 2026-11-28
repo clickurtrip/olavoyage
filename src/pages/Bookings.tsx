@@ -132,7 +132,7 @@ function VoucherCard({ b, i }: { b: Booking; i: BookingItem }) {
       {(i.voucher?.driverPhone || i.voucher?.notes || i.freeCancelUntil) && (
         <div className="flex flex-wrap items-center gap-3 border-t border-dashed border-line px-4 py-3 text-[13px] text-ink2">
           {i.voucher?.notes && <span>{i.voucher.notes}</span>}
-          {i.freeCancelUntil && <span className="inline-flex items-center gap-1 text-lime-d"><Clock className="size-4" />Free cancellation until {fmtDateTime(i.freeCancelUntil)}</span>}
+          {i.freeCancelUntil && <span className="inline-flex items-center gap-1 text-lime-d"><Clock className="size-4" />Free cancellation until {fmtDateTime(i.freeCancelUntil, i.country)}</span>}
           {i.voucher?.driverPhone && <a href={`https://wa.me/${i.voucher.driverPhone.replace(/\D/g, '')}`} target="_blank" rel="noreferrer" className={btnClass('dark', 'sm') + ' ml-auto'}><MessageCircle className="size-4" />WhatsApp driver</a>}
         </div>
       )}

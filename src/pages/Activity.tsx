@@ -10,7 +10,7 @@ import { api } from '@/lib/api';
 import { useCart } from '@/lib/cart';
 import { useCurrency } from '@/lib/currency';
 import { track } from '@/lib/track';
-import { addDaysIso, cn, fmtDateTime, img, paxText } from '@/lib/utils';
+import { addDaysIso, cn, fmtDateTime, fmtLocalMinus, img, paxText } from '@/lib/utils';
 import { useAsync, useDebounced, useTitle } from '@/lib/useAsync';
 import { NotFound } from './InfoPages';
 
@@ -169,8 +169,8 @@ function BookingCard({ a, optionId, onChangeOption }: { a: ActivityDetail; optio
         <Btn variant="dark" block disabled={!ready || busy} onClick={() => { if (addItem()) setAdded(true); }}>Add to cart</Btn>
         <Btn block disabled={!ready || busy} onClick={() => { if (addItem()) nav('/checkout'); }}>Book now</Btn>
         {added && <p className="flex items-center justify-center gap-1.5 text-sm font-semibold text-lime-d"><Check className="size-4" />Added. <Link to="/cart" className="underline">View cart</Link></p>}
-        {a.freeCancellation && quote?.freeCancelUntil ? (
-          <span className="flex items-center gap-2 text-[13px] font-semibold text-lime-d"><Check className="size-4" />Free cancellation until {fmtDateTime(quote.freeCancelUntil)}</span>
+        {a.freeCancellation && quote?.available && (quote.freeCancelHours || quote.freeCancelUntil) ? (
+          <span className="flex items-center gap-2 text-[13px] font-semibold text-lime-d"><Check className="size-4 shrink-0" />Free cancellation until {time && quote.freeCancelHours ? fmtLocalMinus(date, time, quote.freeCancelHours, a.country) : fmtDateTime(quote.freeCancelUntil!, a.country)}</span>
         ) : a.freeCancellation ? (
           <span className="flex items-center gap-2 text-[13px] font-semibold text-lime-d"><Check className="size-4" />Free cancellation available</span>
         ) : null}

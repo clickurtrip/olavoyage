@@ -123,7 +123,12 @@ export type ActivityQuote = {
   lines: PriceLine[];
   total: number;
   wasTotal?: number;
+  /** Latest free cancellation (ISO), for the first slot when the option is timed. */
   freeCancelUntil?: string;
+  /** Hours before the start that free cancellation ends (e.g. 24), so the site can show it for the chosen time. */
+  freeCancelHours?: number;
+  /** Where the tour happens: times are shown in its local time (Dubai or Kenya). */
+  country?: CountryCode;
 };
 
 // ---------- Transfers ----------
@@ -326,6 +331,8 @@ export type BookingItem = {
   voucher?: Voucher;
   /** Free cancellation until this time (ISO), when it applies. */
   freeCancelUntil?: string;
+  /** Where the service happens: times are shown in its local time. */
+  country?: CountryCode;
 };
 
 export type Booking = {

@@ -87,8 +87,11 @@ export function activityQuote(p: Record<string, unknown>): ActivityQuote | null 
   }
   const total = r2(lines.reduce((s, l) => s + l.amount, 0));
   const slots = o.timed ? slotsFor(a, date) : [];
-  const freeCancelUntil = a.freeCancellation ? new Date(Date.parse(`${date}T${slots[0]?.time ?? (a.timing?.slice(0, 5) || '09:00')}:00+04:00`) - 24 * 3600_000).toISOString() : undefined;
-  return { ...base, slots, lines, total, wasTotal: was > total ? r2(was) : undefined, freeCancelUntil };
+  const hours = a.country === 'KE' ? 48 : 24;
+  const offset = a.country === 'KE' ? '+03:00' : '+04:00';
+  const start = slots.find((s) => !s.soldOut)?.time ?? (a.timing?.slice(0, 5) || '09:00');
+  const freeCancelUntil = a.freeCancellation ? new Date(Date.parse(`${date}T${start}:00${offset}`) - hours * 3600_000).toISOString() : undefined;
+  return { ...base, slots, lines, total, wasTotal: was > total ? r2(was) : undefined, freeCancelUntil, freeCancelHours: a.freeCancellation ? hours : undefined, country: a.country };
 }
 
 // ---------- Transfers ----------
@@ -256,6 +259,7 @@ export function bookingCreate(uid: string, email: string, items: CartItem[], gue
     summary: [i.optionName ?? (i.kind === 'transfer' ? i.title : ''), paxText(i)].filter(Boolean).join(' · '),
     status: 'confirmed',
     price: price.items[n].price!,
+    country: i.kind === 'activity' ? ACTIVITIES.find((a) => a.id === i.refId)?.country : i.kind === 'transfer' ? PLACES.find((p) => p.id === i.fromId)?.country : PACKAGES.find((p) => p.id === i.refId)?.country,
   }));
   const scale = price.subtotal ? price.total / price.subtotal : 1;
   for (const li of lineItems) li.price = { ...li.price, amount: r2(li.price.amount * scale) };
