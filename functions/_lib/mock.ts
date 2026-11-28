@@ -230,8 +230,9 @@ function priceItem(i: CartItem): PricedItem {
   return { key: i.key, price: { amount: q.total, currency: q.currency }, needs };
 }
 
-export function cartPrice(items: CartItem[], coupon?: string): CartPrice {
-  const priced = items.map(priceItem);
+/** `pre` holds lines already priced elsewhere (real Bubble activities), keyed by cart key. */
+export function cartPrice(items: CartItem[], coupon?: string, pre?: Map<string, PricedItem>): CartPrice {
+  const priced = items.map((i) => pre?.get(i.key) ?? priceItem(i));
   const subtotal = r2(priced.reduce((s, p) => s + (p.price?.amount ?? 0), 0));
   const code = (coupon ?? '').trim().toUpperCase();
   let discount = 0;
@@ -275,8 +276,8 @@ export function otpVerify(email: string, code: string, name: string): User | nul
 
 export const me = (uid: string) => users.get(uid) ?? { id: uid, name: 'Guest', email: 'guest@example.com', emailVerified: true };
 
-export function bookingCreate(uid: string, email: string, items: CartItem[], guest: GuestDetails, coupon?: string): Booking | { error: string } {
-  const price = cartPrice(items, coupon);
+export function bookingCreate(uid: string, email: string, items: CartItem[], guest: GuestDetails, coupon?: string, pre?: Map<string, PricedItem>, countries?: Map<string, BookingItem['country']>): Booking | { error: string } {
+  const price = cartPrice(items, coupon, pre);
   const bad = price.items.find((p) => p.error);
   if (bad) return { error: bad.error! };
   if (!items.length) return { error: 'Your cart is empty.' };
@@ -292,7 +293,7 @@ export function bookingCreate(uid: string, email: string, items: CartItem[], gue
     summary: [i.optionName ?? (i.kind === 'transfer' ? i.title : ''), paxText(i)].filter(Boolean).join(' · '),
     status: 'confirmed',
     price: price.items[n].price!,
-    country: i.kind === 'activity' ? ACTIVITIES.find((a) => a.id === i.refId)?.country : i.kind === 'transfer' ? PLACES.find((p) => p.id === i.fromId)?.country : PACKAGES.find((p) => p.id === i.refId)?.country,
+    country: countries?.get(i.key) ?? (i.kind === 'activity' ? ACTIVITIES.find((a) => a.id === i.refId)?.country : i.kind === 'transfer' ? PLACES.find((p) => p.id === i.fromId)?.country : PACKAGES.find((p) => p.id === i.refId)?.country),
   }));
   const scale = price.subtotal ? price.total / price.subtotal : 1;
   for (const li of lineItems) li.price = { ...li.price, amount: r2(li.price.amount * scale) };

@@ -4,7 +4,7 @@
 // Logged-in endpoints read the Bubble user id and email from the signed session cookie and pass them
 // to Bubble themselves, so the browser can never act as another customer.
 import type {
-  ActivityCard, ActivityDetail, Booking, CartItem, Destination, GuestDetails, PackageCard, PackageDetail, Place, TransferRoute, User,
+  ActivityCard, ActivityDetail, Booking, CartItem, CountryCode, Destination, PricedItem, GuestDetails, PackageCard, PackageDetail, Place, TransferRoute, User,
 } from '../../shared/types';
 import { BubbleError, callBubble } from './bubble';
 import { cached, purgeAll } from './cache';
@@ -12,6 +12,7 @@ import type { Env } from './env';
 import { useMock } from './env';
 import { error, json, readParams } from './http';
 import * as mock from './mock';
+import { liveActivities, liveActivity, liveActivityQuote, liveCountryOf, liveDestinations, livePriceActivity } from './live-activities';
 import type { Session } from './session';
 import { clearSessionCookie, clearWhoCookie, createSessionCookie, readSession, whoCookie } from './session';
 import { canSend, clearChallengeCookie, createChallenge, verifyChallenge } from './otp';
@@ -34,7 +35,25 @@ type Handler = (ctx: Ctx) => Promise<Response | unknown>;
  * Endpoints already built in Bubble. Add a name here once its ov_* workflow is live on the
  * Bubble version BUBBLE_API_BASE points to; until then it keeps using the sample data.
  */
-const BUBBLE_LIVE = new Set<string>([]);
+const BUBBLE_LIVE = new Set<string>(['activities']);
+
+/**
+ * "activities" switches the whole activity side together: destinations, listings, detail pages,
+ * live quotes and the price of activity lines in the cart (Bubble: ov_activities_list + ov_activity_detail).
+ */
+const activitiesLive = (env: Env) => !useMock(env) && BUBBLE_LIVE.has('activities');
+
+/** Prices real activity lines with the live quote, so the sample cart and booking flow still work with Bubble activities. */
+async function preprice(env: Env, items: CartItem[]) {
+  const pre = new Map<string, PricedItem>();
+  const countries = new Map<string, CountryCode | undefined>();
+  if (!activitiesLive(env)) return { pre, countries };
+  for (const i of items.filter((x) => x.kind === 'activity')) {
+    pre.set(i.key, await livePriceActivity(env, i));
+    countries.set(i.key, await liveCountryOf(env, i.refId));
+  }
+  return { pre, countries };
+}
 
 const API_VERSION = 'ov-api-2026-11-28';
 const str = (v: unknown) => (typeof v === 'string' ? v : v == null ? '' : String(v));
@@ -62,17 +81,17 @@ function attributionForBubble(a: unknown): { source?: string; attribution?: stri
 
 const loadDestinations = (env: Env) =>
   cached('destinations', {}, async () =>
-    useMock(env) || !BUBBLE_LIVE.has('destinations') ? mock.destinations() : listOf<Destination>(await callBubble(env, 'ov_destinations', {}), 'destinations'),
+    activitiesLive(env) ? liveDestinations(env) : mock.destinations(),
   );
 
 const loadActivities = (env: Env, p: { city?: string; category?: string; country?: string }) =>
   cached('activities', p, async () =>
-    useMock(env) || !BUBBLE_LIVE.has('activities') ? mock.activities(p) : listOf<ActivityCard>(await callBubble(env, 'ov_activities_list', p), 'activities'),
+    activitiesLive(env) ? liveActivities(env, p) : mock.activities(p),
   );
 
 const loadActivity = (env: Env, slug: string) =>
   cached('activity', { slug }, async () =>
-    useMock(env) || !BUBBLE_LIVE.has('activity') ? mock.activity(slug) : ((await callBubble<{ activity?: ActivityDetail }>(env, 'ov_activity_detail', { slug }))?.activity ?? null),
+    activitiesLive(env) ? liveActivity(env, slug) : mock.activity(slug),
   );
 
 const loadPlaces = (env: Env) =>
@@ -110,12 +129,12 @@ const PUBLIC_CACHED: Record<string, Handler> = {
 // ---------- Public, live (prices and availability change) ----------
 
 const PUBLIC: Record<string, Handler> = {
-  activity_quote: async ({ env, params, mock: m }) => {
+  activity_quote: async ({ env, params }) => {
     const p = {
       activityId: str(params.activityId), optionId: str(params.optionId), transferId: str(params.transferId), date: str(params.date),
       adults: num(params.adults, 1), children: num(params.children), infants: num(params.infants),
     };
-    const q = m ? mock.activityQuote(p) : await callBubble(env, 'ov_activity_quote', p);
+    const q = activitiesLive(env) ? await liveActivityQuote(env, p) : mock.activityQuote(p);
     return q ?? error(404, "We couldn't find that experience.", 'not_found');
   },
 
@@ -149,7 +168,7 @@ const PUBLIC: Record<string, Handler> = {
   cart_price: async ({ env, params, mock: m }) => {
     const items = Array.isArray(params.items) ? (params.items as CartItem[]).slice(0, 20) : [];
     const coupon = str(params.coupon);
-    return m ? mock.cartPrice(items, coupon) : callBubble(env, 'ov_cart_price', { items: JSON.stringify(items), coupon });
+    return m ? mock.cartPrice(items, coupon, (await preprice(env, items)).pre) : callBubble(env, 'ov_cart_price', { items: JSON.stringify(items), coupon });
   },
 
   otp_send: async ({ env, params, mock: m, request }) => {
@@ -275,7 +294,8 @@ const PRIVATE: Record<string, Handler> = {
     const coupon = str(params.coupon);
     let booking: Booking;
     if (m) {
-      const r = await withMockBookings(env, uid!, () => mock.bookingCreate(uid!, email, items, guest, coupon));
+      const { pre, countries } = await preprice(env, items);
+      const r = await withMockBookings(env, uid!, () => mock.bookingCreate(uid!, email, items, guest, coupon, pre, countries));
       if ('error' in r) return error(400, r.error, 'not_available');
       booking = r;
     } else {

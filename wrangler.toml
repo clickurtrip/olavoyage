@@ -13,11 +13,12 @@ keep_vars = true
 [build]
 command = "npm run build"
 
-# Not secret. Leave BUBBLE_API_BASE empty (or set USE_MOCK=1) to run on sample data.
+# Not secret. Real Bubble data is used only after BUBBLE_API_TOKEN is added as a secret in Cloudflare,
+# and only for the parts listed in BUBBLE_LIVE (functions/_lib/router.ts). USE_MOCK = "1" forces sample data everywhere.
 # Test version: https://clickurtrip.com/version-test/api/1.1/wf  ·  Live: https://clickurtrip.com/api/1.1/wf
 [vars]
 BUBBLE_API_BASE = "https://clickurtrip.com/version-test/api/1.1/wf"
-USE_MOCK = "1"
+USE_MOCK = "0"
 MAIL_FROM = "noreply@olavoyage.ae"
 MAIL_FROM_NAME = "Ola Voyage"
 ZEPTOMAIL_API_URL = "https://api.zeptomail.com/v1.1/email"

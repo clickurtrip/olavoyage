@@ -29,14 +29,21 @@ Ola Voyage is its own office in ClickUrTrip (**Ola Voyage Tourism Llc Soc**, own
 
 | Endpoint | In | Out (see `shared/types.ts`) | Data in ClickUrTrip |
 |---|---|---|---|
-| `ov_destinations` | – | `{ destinations: Destination[] }` | City (`location_master`) with active B2C activities: slug, name, country (`AE`/`KE`), hero image, tagline, count, from-price |
-| `ov_activities_list` | `city?`, `category?`, `country?` | `{ activities: ActivityCard[] }` | Activity (active, not deleted, has B2C rate) |
-| `ov_activity_detail` | `slug` | `{ activity: ActivityDetail }` | Activity + Images + Activity Options (priority) + Activity Rates + Transfer Type + FAQ's + Tour Itinerary; age rules from Child/Infant Age; `closedWeekdays` from Operations Details |
+| `ov_activities_list` ✅ built (test) | – | `{ activities: [...] }` flat: `id, slug, name, city, countryCode, image, duration, from, was, tourType` | Activity with **OV Online** = yes, active, not deleted, OV From Price set |
+| `ov_activity_detail` ✅ built (test) | `activity` (Activity id) | `{ activities: [ one ] }`: list fields + `description, gallery[], childAge, infantAge, childAllowed, infantAllowed, minPax, maxPax, slot, operationalFrom, operationalTill, faqs[{q,a}], rates[]` (each rate: `id, optionId, option, transfer, adult, child, was, private, inclusions[], exclusions[], slots[], cancelDays, cancelPolicy, validFrom, validTo, minPax, maxPax, note`) | Activity + its current Activity Rates (active, Valid To in the future, OV Adult AED set) |
 | `ov_transfer_places` | – | `{ places: Place[] }` | Location / Area used by Transfers (airports get `code`: DXB, DWC, AUH, NBO) |
 | `ov_transfer_routes` | – | `{ routes: TransferRoute[] }` | Popular Transfers (one SEO page each). `slug` must stay stable |
 | `ov_packages_list` | `country?` | `{ packages: PackageCard[] }` | Tour Package with Status = **Published** |
 | `ov_package_detail` | `slug` | `{ package: PackageDetail }` | Tour Package + Tour Itinerary + Inclusions & Exclusions + gallery; price from Package Rate Cache |
 | `ov_rates` | – | `Rates` (`base: "AED"`, rates for USD, EUR, GBP, INR, KES, SAR) | Exchange Rate table (display only) |
+
+**How activities work (built 28 Nov, test version)**
+- The website works out destinations (grouped by City), categories (from the name), options (one per Activity Option, one way-to-get-there per rate's Transfer Type) and the live quote itself, from those two cached answers. So there is no `ov_destinations` or `ov_activity_quote` workflow: Bubble only runs when the cache is empty (every 10 min at most) or after a purge. Bubble still re-prices everything in `ov_booking_create`.
+- Selling prices are stored on each rate by **`ov-refresh-activity-price`** (param `activity`): OV Adult AED = max(Purchase Adult × 1.27, Min Selling Adult), OV Child AED the same with Purchase/Min Selling Child, OV Was Adult AED with × 1.30, all rounded to 2. It then writes the activity's OV From / Was Price (cheapest current rate) and sets the activity's Slug from its name when empty. VAT is included in these prices.
+- **Data trigger "ov activity rate changed - refresh activity price"** runs it whenever a rate of an OV Online activity changes Purchase, Min Selling, Valid To, Active, Delete or Activity (not when only the OV fields change, so it can't loop).
+- **`ov-refresh-all-activities`** runs it for every OV Online activity (run once after ticking new products, and once on live after deploying).
+- To put a product online: tick **OV Online** on the Activity, set **OV Duration** (e.g. "6 h", "Full day"), make sure it has a current rate, then run `ov-refresh-all-activities` (or edit any rate).
+- Dates in rates are stored at midnight India time; the site reads them as calendar dates.
 
 **Notes**
 - Today Bubble has only two Tour Packages (both Draft, no photos) and the four Kenya activities have no photos. They need content before launch.
