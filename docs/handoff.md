@@ -37,7 +37,8 @@ Start here. This records what was decided and built, and what is next.
 - [x] Whole site built and working end to end on **sample data** (login code `123456`, coupon `OLA10`)
 - [x] Server-side SEO, sitemaps, admin panel
 - [ ] GitHub repo `clickurtrip/olavoyage` (the user creates it; then push this code)
-- [ ] Cloudflare: Worker `olavoyage`, D1 `olavoyage-admin` (id into `wrangler.toml`), secrets, domain olavoyage.ae
+- [x] D1 `olavoyage-admin` created and connected (28 Nov)
+- [ ] Cloudflare: Worker `olavoyage`, secrets, domain olavoyage.ae
 - [ ] Bubble `ov_*` workflows on test (`docs/bubble-endpoints.md`), then switch them on one by one in `BUBBLE_LIVE`
 - [ ] Nomod keys + webhook; ZeptoMail sender for olavoyage.ae
 - [ ] Content in Bubble: photos for the Kenya activities, published Tour Packages with photos, real reviews, own fleet photos
