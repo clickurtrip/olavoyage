@@ -14,7 +14,7 @@ export default function Home() {
   const dests = useAsync(() => api.destinations(), []);
   const acts = useAsync(() => api.activities({ city: 'dubai' }), []);
   const pkgs = useAsync(() => api.packages(), []);
-  const sample = useAsync<TransferResult | null>(() => api.transferSearch({ from: 'pl_dxb_t3', to: 'pl_marina', date: addDaysIso(3), time: '14:00', pax: 1, bags: 0 }).catch(() => null), []);
+  const sample = useAsync<TransferResult | null>(() => api.transferSearch({ mode: 'airport', from: 'pl_dxb_t3', to: 'pl_marina', date: addDaysIso(3), time: '14:00', pax: 1, bags: 0 }).catch(() => null), []);
   const best = (acts.data ?? []).filter((a) => a.popular).concat((acts.data ?? []).filter((a) => !a.popular)).slice(0, 4);
 
   return (

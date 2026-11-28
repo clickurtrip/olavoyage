@@ -103,39 +103,69 @@ function zoneRate(a: string, b: string) {
   return ZONE_RATES[`${a}|${b}`] ?? ZONE_RATES[`${b}|${a}`] ?? null;
 }
 
-export function transferSearch(s: TransferSearch): TransferResult | null {
+const HOURLY: Record<string, Record<number, number>> = { AE: { 5: 450, 10: 800 }, KE: { 5: 520, 10: 900 } };
+const CHILD_SEAT = 25; // AED per seat per trip
+
+/** Sample of what ov_transfer_search does. Returns an error sentence when the places don't fit the chosen type. */
+export function transferSearch(s: TransferSearch): TransferResult | { error: string } | null {
+  const mode = s.mode ?? 'airport';
   const from = PLACES.find((p) => p.id === s.from);
-  const to = PLACES.find((p) => p.id === s.to);
+  const to = mode === 'hourly' ? from : PLACES.find((p) => p.id === s.to);
   if (!from || !to) return null;
-  const rate = zoneRate(from.zone, to.zone);
-  const isAirport = from.type === 'airport';
-  const result: TransferResult = { from: placeOut(from), to: placeOut(to), waitingMin: isAirport ? 60 : 15, freeCancelHours: 12, options: [] };
-  if (!rate) return result;
-  const [price, min, km] = rate;
-  result.durationMin = min;
-  result.distanceKm = km;
+  const fa = from.type === 'airport';
+  const ta = to.type === 'airport';
+  if (mode === 'airport' && fa === ta) return { error: 'For an airport transfer, either the pickup or the drop-off must be an airport.' };
+  if (mode === 'local' && (from.city !== to.city || fa || ta)) return { error: 'Local transfers are within one city. Use Airport for airports, or Inter-city for another city.' };
+  if (mode === 'intercity' && from.city === to.city) return { error: 'Both places are in the same city. Use Local or Airport instead.' };
+  const hours = mode === 'hourly' ? (Number(s.hours) === 5 ? 5 : 10) : undefined;
+  const withReturn = mode !== 'hourly' && !!s.returnDate;
+  const seats = Math.max(0, Number(s.childSeats) || 0);
+  const result: TransferResult = {
+    mode, from: placeOut(from), to: placeOut(to), hours, withReturn, childSeats: seats,
+    waitingMin: fa ? 60 : 15, freeCancelHours: 12, options: [],
+  };
+  let base: number;
+  if (mode === 'hourly') {
+    base = HOURLY[from.country][hours!];
+    result.durationMin = hours! * 60;
+  } else {
+    const rate = from.zone === to.zone ? ([50, 15, 6] as [number, number, number]) : zoneRate(from.zone, to.zone);
+    if (!rate) return result;
+    [base, result.durationMin, result.distanceKm] = rate;
+  }
+  const legs = withReturn ? 2 : 1;
   const kenya = from.country === 'KE';
+  const luggage = (Number(s.bags) || 0) + Math.ceil((Number(s.handBags) || 0) / 2);
   result.options = VEHICLES.filter((v) => !(kenya && v.vehicleClass === 'business'))
     .map((v) => ({
-      id: `tr_${from.zone}_${to.zone}_${v.vehicleClass}`,
+      id: `tr_${mode}_${from.zone}_${to.zone}_${v.vehicleClass}`,
       vehicleClass: v.vehicleClass,
       name: kenya && v.vehicleClass === 'suv' ? 'Safari 4x4' : v.name,
       models: kenya && v.vehicleClass === 'suv' ? 'Toyota Land Cruiser, pop-up roof' : v.models,
       image: v.image,
       pax: v.pax,
       bags: v.bags,
-      inclusions: isAirport ? ['Flight tracking', ...v.inclusions] : v.inclusions,
-      price: { amount: Math.round(price * v.factor), currency: CUR },
+      inclusions: [
+        ...(mode === 'hourly' ? [`${hours} hours, up to ${hours === 5 ? 100 : 200} km`, 'Stops anywhere in the city'] : []),
+        ...(fa ? ['Flight tracking'] : []),
+        ...(withReturn ? ['Return trip included'] : []),
+        ...(seats ? [`${seats} child seat${seats > 1 ? 's' : ''}`] : []),
+        ...v.inclusions,
+      ],
+      price: { amount: Math.round(base * v.factor) * legs + seats * CHILD_SEAT * legs, currency: CUR },
     }))
-    .filter((v) => v.pax >= (Number(s.pax) || 1) && v.bags >= (Number(s.bags) || 0));
+    .filter((v) => v.pax >= (Number(s.pax) || 1) && v.bags >= luggage);
   if (result.options[0]) result.options[0].bestValue = true;
   return result;
 }
 
+const isResult = (r: ReturnType<typeof transferSearch>): r is TransferResult => !!r && !('error' in r);
+
 export function transferRoutes(): TransferRoute[] {
-  return ROUTE_SLUGS.map((r) => {
-    const res = transferSearch({ from: r.from, to: r.to, date: '', time: '', pax: 1, bags: 0 })!;
-    return { slug: r.slug, from: res.from, to: res.to, durationMin: res.durationMin ?? 0, distanceKm: res.distanceKm, fromPrice: res.options[0]?.price ?? { amount: 0, currency: CUR } };
+  return ROUTE_SLUGS.flatMap((r) => {
+    const res = transferSearch({ mode: r.mode, from: r.from, to: r.to, date: '', time: '', pax: 1, bags: 0, hours: r.hours });
+    if (!isResult(res)) return [];
+    return [{ slug: r.slug, mode: r.mode, hours: r.hours, from: res.from, to: res.to, durationMin: res.durationMin ?? 0, distanceKm: res.distanceKm, fromPrice: res.options[0]?.price ?? { amount: 0, currency: CUR } }];
   });
 }
 
@@ -182,13 +212,16 @@ function priceItem(i: CartItem): PricedItem {
     return { key: i.key, price: { amount: q.total, currency: q.currency }, needs };
   }
   if (i.kind === 'transfer') {
-    const res = transferSearch({ from: i.fromId ?? '', to: i.toId ?? '', date: i.date, time: i.time ?? '', pax: i.pax.adults + i.pax.children, bags: i.bags ?? 0 });
-    const v = res?.options.find((o) => o.id === i.refId);
-    if (!res || !v) return { key: i.key, error: 'This car is not available for your group any more.', needs };
+    const res = transferSearch({
+      mode: i.mode ?? 'airport', from: i.fromId ?? '', to: i.toId ?? '', date: i.date, time: i.time ?? '', pax: i.pax.adults + i.pax.children,
+      bags: i.bags ?? 0, handBags: i.handBags, childSeats: i.childSeats, hours: i.hours, returnDate: i.returnDate, returnTime: i.returnTime,
+    });
+    const v = isResult(res) ? res.options.find((o) => o.id === i.refId) : undefined;
+    if (!isResult(res) || !v) return { key: i.key, error: 'This car is not available for your group any more.', needs };
     if (i.date <= today()) return { key: i.key, error: 'Please choose a date from tomorrow.', needs };
-    if (res.from.type === 'airport') needs.push('flight');
+    if (res.from.type === 'airport' || res.to.type === 'airport') needs.push('flight');
     if (res.from.type !== 'airport') needs.push('pickup');
-    if (res.to.type !== 'airport') needs.push('dropoff');
+    if (res.mode !== 'hourly' && res.to.type !== 'airport') needs.push('dropoff');
     return { key: i.key, price: v.price, needs };
   }
   const q = packageQuote({ packageId: i.refId, date: i.date, ...(i.rooms ?? {}) });
@@ -252,7 +285,7 @@ export function bookingCreate(uid: string, email: string, items: CartItem[], gue
   const lineItems: BookingItem[] = items.map((i, n) => ({
     id: `${id}-${n + 1}`,
     kind: i.kind,
-    title: i.kind === 'transfer' ? `${i.fromName} → ${i.toName}` : i.title,
+    title: i.kind === 'transfer' ? (i.mode === 'hourly' ? `${i.hours === 5 ? 'Half' : 'Full'}-day car with driver, ${i.fromName}` : `${i.fromName} → ${i.toName}${i.returnDate ? ' (return)' : ''}`) : i.title,
     image: i.image,
     date: i.date,
     time: i.time,

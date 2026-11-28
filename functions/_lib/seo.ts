@@ -36,7 +36,7 @@ export type SeoItem = {
 const PRIVATE = [/^\/cart$/, /^\/checkout(\/|$)/, /^\/payment(\/|$)/, /^\/bookings(\/|$)/, /^\/login$/];
 
 const STATIC: Record<string, { title: string; description: string; h1: string; text: string }> = {
-  '/about': { title: 'About Ola Voyage | Dubai tour operator for the UAE and Kenya', description: 'Ola Voyage Tourism LLC runs tours, airport transfers and holidays in the UAE and Kenya with its own teams in Dubai and Nairobi.', h1: 'About Ola Voyage', text: 'We run tours, transfers and holidays in the UAE and Kenya with our own teams on the ground.' },
+  '/about': { title: 'About Ola Voyage | Dubai tour operator for the UAE and Kenya', description: 'Ola Voyage Tourism LLC runs tours, transfers and holidays in the UAE and Kenya with its own teams in Dubai and Nairobi.', h1: 'About Ola Voyage', text: 'We run tours, transfers and holidays in the UAE and Kenya with our own teams on the ground.' },
   '/contact': { title: 'Help and contact | Ola Voyage', description: 'Questions about a booking? WhatsApp, call or email Ola Voyage any time. Our Dubai and Nairobi teams answer 24/7.', h1: 'Help and contact', text: 'WhatsApp, call or email us any time.' },
   '/cancellation-policy': { title: 'Cancellation and refund policy | Ola Voyage', description: 'Free cancellation up to 24 hours before most tours and 12 hours before transfers. How refunds work for tours, transfers and packages.', h1: 'Cancellation and refund policy', text: 'Free cancellation up to 24 hours before most tours and 12 hours before transfers.' },
   '/terms': { title: 'Terms of use | Ola Voyage', description: 'The terms that apply when you book tours, transfers and packages with Ola Voyage Tourism LLC.', h1: 'Terms of use', text: 'These terms apply when you book with Ola Voyage.' },
@@ -99,7 +99,15 @@ export function packageDefaults(p: PackageCard) {
     description: `${p.nights} nights in ${where} with ${p.includes.slice(0, 3).join(', ').toLowerCase()}. From ${money(p.fromPrice)} per person, taxes included. Book direct with Ola Voyage.`,
   };
 }
+const routeName = (r: TransferRoute) =>
+  r.mode === 'hourly' ? `${r.from.city} ${r.hours === 5 ? 'half-day' : 'full-day'} car with driver` : `${r.from.name} to ${r.to.name}`;
+
 export function routeDefaults(r: TransferRoute) {
+  if (r.mode === 'hourly')
+    return {
+      title: `${r.from.city} ${r.hours === 5 ? 'Half-Day (5 h)' : 'Full-Day (10 h)'} Car with Driver from ${money(r.fromPrice)}`,
+      description: `Hire a private car with driver in ${r.from.city} for ${r.hours} hours: stop wherever you like, fixed price from ${money(r.fromPrice)} per car, taxes included.`,
+    };
   return {
     title: `${r.from.name} to ${r.to.name} Transfer from ${money(r.fromPrice)}`,
     description: `Private transfer from ${r.from.name} to ${r.to.name}: about ${mins(r.durationMin)}, fixed price from ${money(r.fromPrice)} per car.${r.from.type === 'airport' ? ' Meet & greet, flight tracking and 60 min free waiting.' : ''}`,
@@ -110,7 +118,7 @@ export function routeDefaults(r: TransferRoute) {
 export function staticDefaults(path: string, settings: SettingsMap) {
   if (path === '/') return { title: settings.global.homeTitle, description: settings.global.homeDescription || settings.global.defaultDescription };
   if (path === '/things-to-do') return { title: 'Things to Do in Dubai, Abu Dhabi & Kenya | Ola Voyage', description: 'Desert safaris, Burj Khalifa tickets, dhow cruises, theme parks and Masai Mara game drives. Instant confirmation and free cancellation on most tours.' };
-  if (path === '/transfers') return { title: 'Dubai, Abu Dhabi & Nairobi Airport Transfers | Ola Voyage', description: 'Fixed-price private airport transfers in Dubai, Abu Dhabi and Nairobi. Meet & greet, flight tracking and 60 minutes free waiting.' };
+  if (path === '/transfers') return { title: 'Transfers in Dubai, Abu Dhabi & Nairobi | Ola Voyage', description: 'Private airport, city and inter-city transfers, and cars with driver by the half or full day, in Dubai, Abu Dhabi and Nairobi. Fixed price per car.' };
   if (path === '/holiday-packages') return { title: 'Dubai & Kenya Holiday Packages | Ola Voyage', description: 'Holiday packages to Dubai, Abu Dhabi and Kenya with hotels, transfers and tours in one price. Masai Mara safaris and Dubai city breaks.' };
   const st = STATIC[path];
   return st ? { title: st.title, description: st.description } : { title: NAME, description: settings.global.defaultDescription };
@@ -123,7 +131,7 @@ export async function catalogPages(env: Env): Promise<SeoItem[]> {
     ...dests.map((d) => ({ key: `city:${d.slug}`, kind: 'city' as const, path: `/things-to-do/${d.slug}`, label: `Things to do in ${d.name}`, image: abs(d.heroImage), defaults: cityDefaults(d), priority: '0.9' })),
     ...acts.map((a) => ({ key: `activity:${a.id}`, kind: 'activity' as const, path: `/things-to-do/${a.citySlug}/${a.slug}`, label: a.name, image: abs(a.image), defaults: activityDefaults(a), priority: a.popular ? '0.9' : '0.8' })),
     ...pkgs.map((p) => ({ key: `package:${p.id}`, kind: 'package' as const, path: `/holiday-packages/${p.slug}`, label: p.title, image: abs(p.image), defaults: packageDefaults(p), priority: '0.8' })),
-    ...routes.map((r) => ({ key: `route:${r.slug}`, kind: 'route' as const, path: `/transfers/${r.slug}`, label: `${r.from.name} → ${r.to.name}`, image: `${SITE}/images/demo/hero-transfer.jpg`, defaults: routeDefaults(r), priority: '0.8' })),
+    ...routes.map((r) => ({ key: `route:${r.slug}`, kind: 'route' as const, path: `/transfers/${r.slug}`, label: routeName(r), image: `${SITE}/images/demo/hero-transfer.jpg`, defaults: routeDefaults(r), priority: '0.8' })),
   ];
 }
 
@@ -134,7 +142,7 @@ const activityList = (list: ActivityCard[]) =>
 const packageList = (list: PackageCard[]) =>
   `<ul>${list.map((p) => `<li><a href="/holiday-packages/${esc(p.slug)}">${esc(p.title)}</a> · ${p.nights}N/${p.days}D · from ${esc(money(p.fromPrice))} per person</li>`).join('')}</ul>`;
 const routeList = (list: TransferRoute[]) =>
-  `<ul>${list.map((r) => `<li><a href="/transfers/${esc(r.slug)}">${esc(r.from.name)} to ${esc(r.to.name)}</a> · ${mins(r.durationMin)} · from ${esc(money(r.fromPrice))} per car</li>`).join('')}</ul>`;
+  `<ul>${list.map((r) => `<li><a href="/transfers/${esc(r.slug)}">${esc(routeName(r))}</a> · ${mins(r.durationMin)} · from ${esc(money(r.fromPrice))} per car</li>`).join('')}</ul>`;
 const itemList = (urls: [string, string][]) => ({
   '@context': 'https://schema.org',
   '@type': 'ItemList',
@@ -185,8 +193,8 @@ function routeLd(r: TransferRoute, url: string) {
   return {
     '@context': 'https://schema.org',
     '@type': 'TaxiService',
-    name: `${r.from.name} to ${r.to.name} transfer`,
-    serviceType: 'Private airport transfer',
+    name: routeName(r),
+    serviceType: r.mode === 'airport' ? 'Private airport transfer' : r.mode === 'hourly' ? 'Car with driver by the hour' : r.mode === 'intercity' ? 'Private inter-city transfer' : 'Private city transfer',
     provider: { '@id': `${SITE}/#org` },
     areaServed: r.from.city,
     url,
@@ -205,9 +213,9 @@ async function seoFor(path: string, env: Env, cfg: PublicConfig): Promise<Seo> {
       pageKey: '/',
       jsonld: [orgLd(cfg), { '@context': 'https://schema.org', '@type': 'WebSite', '@id': `${SITE}/#site`, name: s.global.org.name || NAME, url: SITE, publisher: { '@id': `${SITE}/#org` }, potentialAction: { '@type': 'SearchAction', target: `${SITE}/things-to-do?q={search_term_string}`, 'query-input': 'required name=search_term_string' } }],
       body: wrap(
-        `<h1>Dubai, Abu Dhabi and Kenya. Booked direct.</h1><p>Tours, desert safaris, airport transfers and holiday packages from the team that runs them. Instant confirmation, no hidden fees.</p>` +
+        `<h1>Dubai, Abu Dhabi and Kenya. Booked direct.</h1><p>Tours, desert safaris, transfers and holiday packages from the team that runs them. Instant confirmation, no hidden fees.</p>` +
           `<h2>Destinations</h2><ul>${dests.map((d) => `<li><a href="/things-to-do/${esc(d.slug)}">Things to do in ${esc(d.name)}</a></li>`).join('')}</ul>` +
-          `<h2>Best sellers</h2>${activityList(acts.filter((a) => a.popular).slice(0, 8))}<h2>Airport transfers</h2>${routeList(routes)}<h2>Holiday packages</h2>${packageList(pkgs)}`,
+          `<h2>Best sellers</h2>${activityList(acts.filter((a) => a.popular).slice(0, 8))}<h2>Transfers</h2>${routeList(routes)}<h2>Holiday packages</h2>${packageList(pkgs)}`,
       ),
     };
   }
@@ -250,7 +258,7 @@ async function seoFor(path: string, env: Env, cfg: PublicConfig): Promise<Seo> {
 
   if (path === '/transfers') {
     const routes = await seoData.routes(env);
-    return { ...staticDefaults(path, s), pageKey: path, image: `${SITE}/images/demo/hero-transfer.jpg`, jsonld: [crumbs([['Home', '/'], ['Transfers', path]]), itemList(routes.map((r) => [`${r.from.name} to ${r.to.name}`, `/transfers/${r.slug}`]))], body: wrap(`<h1>Airport transfers</h1><p>Fixed prices per car, meet &amp; greet and flight tracking.</p>${routeList(routes)}`) };
+    return { ...staticDefaults(path, s), pageKey: path, image: `${SITE}/images/demo/hero-transfer.jpg`, jsonld: [crumbs([['Home', '/'], ['Transfers', path]]), itemList(routes.map((r) => [routeName(r), `/transfers/${r.slug}`]))], body: wrap(`<h1>Transfers in Dubai, Abu Dhabi and Nairobi</h1><p>Airport, city and inter-city transfers, and cars with driver by the half or full day. Fixed prices per car.</p>${routeList(routes)}`) };
   }
 
   m = /^\/transfers\/([a-z0-9-]+)$/.exec(path);
@@ -260,8 +268,8 @@ async function seoFor(path: string, env: Env, cfg: PublicConfig): Promise<Seo> {
     if (!r) return notFound();
     return {
       ...routeDefaults(r), pageKey: `route:${r.slug}`, image: `${SITE}/images/demo/hero-transfer.jpg`,
-      jsonld: [crumbs([['Home', '/'], ['Transfers', '/transfers'], [`${r.from.name} to ${r.to.name}`, path]]), routeLd(r, `${SITE}${path}`)],
-      body: wrap(`<nav><a href="/">Home</a> › <a href="/transfers">Transfers</a></nav><h1>${esc(r.from.name)} to ${esc(r.to.name)}</h1><p>About ${mins(r.durationMin)}${r.distanceKm ? `, ${r.distanceKm} km` : ''}. Fixed price from ${esc(money(r.fromPrice))} per car, taxes and tolls included.</p>`),
+      jsonld: [crumbs([['Home', '/'], ['Transfers', '/transfers'], [routeName(r), path]]), routeLd(r, `${SITE}${path}`)],
+      body: wrap(`<nav><a href="/">Home</a> › <a href="/transfers">Transfers</a></nav><h1>${esc(routeName(r))}</h1><p>${r.mode === 'hourly' ? `${r.hours} hours with your own driver` : `About ${mins(r.durationMin)}${r.distanceKm ? `, ${r.distanceKm} km` : ''}`}. Fixed price from ${esc(money(r.fromPrice))} per car, taxes${r.mode === 'hourly' ? '' : ' and tolls'} included.</p>`),
     };
   }
 
@@ -463,7 +471,7 @@ export async function llmsTxt(request: Request, env: Env): Promise<Response> {
     '',
     '## Key facts',
     '- Company: Ola Voyage Tourism LLC, Al Murar, Dubai, United Arab Emirates.',
-    '- Sells: tours and attraction tickets, private airport transfers and holiday packages in the UAE and Kenya.',
+    '- Sells: tours and attraction tickets, private transfers (airport, city, inter-city, car with driver by the half or full day) and holiday packages in the UAE and Kenya.',
     '- Prices include VAT. Payment by card, Apple Pay or Google Pay.',
     '- Cancellation: free up to 24 hours before most tours and 12 hours before transfers.',
     `- Support: ${g.org.email || 'info@olavoyage.ae'}, 24/7.`,
@@ -471,8 +479,8 @@ export async function llmsTxt(request: Request, env: Env): Promise<Response> {
     '## Tours and tickets',
     ...acts.map((a) => `- [${a.name}](${SITE}/things-to-do/${a.citySlug}/${a.slug}): ${a.cityName}, ${a.duration}, from ${money(a.fromPrice)}`),
     '',
-    '## Airport transfers',
-    ...routes.map((r) => `- [${r.from.name} to ${r.to.name}](${SITE}/transfers/${r.slug}): about ${mins(r.durationMin)}, from ${money(r.fromPrice)} per car`),
+    '## Transfers',
+    ...routes.map((r) => `- [${routeName(r)}](${SITE}/transfers/${r.slug}): ${r.mode === 'hourly' ? `${r.hours} hours` : `about ${mins(r.durationMin)}`}, from ${money(r.fromPrice)} per car`),
     '',
     '## Holiday packages',
     ...pkgs.map((p) => `- [${p.title}](${SITE}/holiday-packages/${p.slug}): ${p.nights} nights, from ${money(p.fromPrice)} per person`),

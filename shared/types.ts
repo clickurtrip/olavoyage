@@ -145,13 +145,30 @@ export type Place = {
   country: CountryCode;
 };
 
+/**
+ * The four kinds of transfer sold (ClickUrTrip Transfer Type / Service Type):
+ * airport (to or from an airport), local (within a city), intercity, hourly (car with driver, half or full day).
+ */
+export type TransferMode = 'airport' | 'local' | 'intercity' | 'hourly';
+
 export type TransferSearch = {
+  mode: TransferMode;
   from: string;
+  /** Not used for hourly. */
   to: string;
   date: string;
   time: string;
   pax: number;
+  /** Large suitcases. */
   bags: number;
+  /** Cabin bags and backpacks. */
+  handBags?: number;
+  childSeats?: number;
+  /** Hourly only: 5 (half day) or 10 (full day). */
+  hours?: number;
+  /** Return trip (not for hourly). */
+  returnDate?: string;
+  returnTime?: string;
 };
 
 export type VehicleClass = 'standard' | 'business' | 'suv' | 'van' | 'bus';
@@ -166,13 +183,21 @@ export type VehicleOption = {
   pax: number;
   bags: number;
   inclusions: string[];
+  /** Total for the search: both ways when a return is asked for, child seats included. */
   price: Money;
   bestValue?: boolean;
 };
 
 export type TransferResult = {
+  mode: TransferMode;
   from: Place;
+  /** Same as `from` for hourly. */
   to: Place;
+  hours?: number;
+  /** Price includes the return trip. */
+  withReturn: boolean;
+  /** Child seats priced in. */
+  childSeats: number;
   distanceKm?: number;
   durationMin?: number;
   waitingMin: number;
@@ -183,6 +208,9 @@ export type TransferResult = {
 /** A popular route with its own SEO page: /transfers/<slug>. */
 export type TransferRoute = {
   slug: string;
+  mode: TransferMode;
+  /** Hourly pages: 5 or 10. */
+  hours?: number;
   from: Place;
   to: Place;
   durationMin: number;
@@ -267,6 +295,12 @@ export type CartItem = {
   fromName?: string;
   toName?: string;
   bags?: number;
+  mode?: TransferMode;
+  hours?: number;
+  handBags?: number;
+  childSeats?: number;
+  returnDate?: string;
+  returnTime?: string;
   /** Package: rooms. */
   rooms?: Rooms;
   /** Price when added, shown until the server re-prices it. */

@@ -122,8 +122,8 @@ export function GuestsField({ label = 'Travellers', summary, children, className
 
 // ---------- Places (transfers) ----------
 
-export function PlaceField({ label, places, value, onChange, exclude, className, dark }: {
-  label: string; places: Place[]; value: string; onChange: (id: string) => void; exclude?: string; className?: string; dark?: boolean;
+export function PlaceField({ label, places, value, onChange, exclude, className, dark, placeholder = 'Airport, hotel or area' }: {
+  label: string; places: Place[]; value: string; onChange: (id: string) => void; exclude?: string; className?: string; dark?: boolean; placeholder?: string;
 }) {
   const p = usePopover();
   const [q, setQ] = useState('');
@@ -132,7 +132,7 @@ export function PlaceField({ label, places, value, onChange, exclude, className,
   const groups = [...new Set(list.map((x) => x.city))];
   const Icon = sel?.type === 'airport' ? Plane : MapPin;
   return (
-    <PopField label={label} value={sel?.name ?? 'Airport, hotel or area'} icon={<Icon className={cn('size-[18px] shrink-0', dark ? 'text-white/70' : 'text-muted')} />} open={p.open} setOpen={(v) => { p.setOpen(v); setQ(''); }} boxRef={p.ref} className={className} panelClass="w-[340px] max-w-[calc(100vw-32px)]" dark={dark}>
+    <PopField label={label} value={sel?.name ?? placeholder} icon={<Icon className={cn('size-[18px] shrink-0', dark ? 'text-white/70' : 'text-muted')} />} open={p.open} setOpen={(v) => { p.setOpen(v); setQ(''); }} boxRef={p.ref} className={className} panelClass="w-[340px] max-w-[calc(100vw-32px)]" dark={dark}>
       <label className="mb-2 flex items-center gap-2 rounded-xl border border-line px-3 py-2">
         <Search className="size-4 text-muted" />
         <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search airports, hotels, areas" className="w-full border-0 bg-transparent text-sm outline-none" />

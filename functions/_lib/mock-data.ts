@@ -229,6 +229,7 @@ export const PLACES: (Place & { zone: string })[] = [
   { id: 'pl_jwm', name: 'JW Marriott Marquis, Business Bay', type: 'hotel', city: 'Dubai', country: 'AE', zone: 'central' },
   { id: 'pl_rove', name: 'Rove Downtown', type: 'hotel', city: 'Dubai', country: 'AE', zone: 'central' },
   { id: 'pl_address_marina', name: 'Address Dubai Marina', type: 'hotel', city: 'Dubai', country: 'AE', zone: 'marina' },
+  { id: 'pl_sharjah', name: 'Sharjah city', type: 'area', city: 'Sharjah', country: 'AE', zone: 'shj' },
   { id: 'pl_ad_city', name: 'Abu Dhabi city (Corniche)', type: 'area', city: 'Abu Dhabi', country: 'AE', zone: 'ad' },
   { id: 'pl_yas', name: 'Yas Island', type: 'area', city: 'Abu Dhabi', country: 'AE', zone: 'ad' },
   { id: 'pl_nbo', name: 'Nairobi Airport (NBO) JKIA', code: 'NBO', type: 'airport', city: 'Nairobi', country: 'KE', zone: 'nbo' },
@@ -243,7 +244,8 @@ export const ZONE_RATES: Record<string, [number, number, number]> = {
   'dxb|marina': [120, 40, 35], 'dxb|central': [95, 20, 15], 'dxb|deira': [75, 15, 8], 'dxb|palm': [140, 40, 38], 'dxb|ad': [350, 90, 140], 'dxb|dwc': [160, 45, 60],
   'dwc|marina': [150, 35, 30], 'dwc|central': [170, 40, 45], 'dwc|palm': [160, 40, 35],
   'auh|ad': [120, 30, 30], 'auh|marina': [380, 80, 120], 'auh|central': [400, 90, 135],
-  'central|ad': [350, 90, 135], 'marina|ad': [330, 80, 120], 'central|marina': [90, 30, 25], 'central|palm': [100, 30, 25], 'marina|palm': [70, 15, 8],
+  'central|ad': [350, 90, 135], 'central|deira': [60, 20, 10], 'marina|deira': [110, 40, 35], 'deira|palm': [120, 40, 35],
+  'central|shj': [120, 40, 30], 'marina|shj': [170, 55, 55], 'dxb|shj': [90, 25, 20], 'deira|shj': [80, 25, 18], 'marina|ad': [330, 80, 120], 'central|marina': [90, 30, 25], 'central|palm': [100, 30, 25], 'marina|palm': [70, 15, 8],
   'nbo|nairobi': [128, 35, 18], 'nbo|mara': [1060, 330, 270], 'nairobi|mara': [1060, 330, 260]
 };
 
@@ -254,15 +256,19 @@ export const VEHICLES = [
   { vehicleClass: 'van' as const, name: 'Group van', models: 'Toyota HiAce or similar', image: `${IMG}/car-van.jpg`, pax: 12, bags: 10, factor: 2.33, inclusions: ['Meet & greet', 'Space for big luggage'] },
 ];
 
-export const ROUTE_SLUGS: { slug: string; from: string; to: string }[] = [
-  { slug: 'dubai-airport-to-dubai-marina', from: 'pl_dxb_t3', to: 'pl_marina' },
-  { slug: 'dubai-airport-to-downtown-dubai', from: 'pl_dxb_t3', to: 'pl_downtown' },
-  { slug: 'dubai-airport-to-palm-jumeirah', from: 'pl_dxb_t3', to: 'pl_palm' },
-  { slug: 'dubai-to-abu-dhabi', from: 'pl_downtown', to: 'pl_ad_city' },
-  { slug: 'abu-dhabi-airport-to-abu-dhabi-city', from: 'pl_auh', to: 'pl_ad_city' },
-  { slug: 'dwc-airport-to-dubai-marina', from: 'pl_dwc', to: 'pl_marina' },
-  { slug: 'nairobi-airport-to-nairobi-cbd', from: 'pl_nbo', to: 'pl_nbo_cbd' },
-  { slug: 'nairobi-to-masai-mara', from: 'pl_nbo_cbd', to: 'pl_mara' },
+export const ROUTE_SLUGS: { slug: string; mode: 'airport' | 'local' | 'intercity' | 'hourly'; from: string; to: string; hours?: number }[] = [
+  { slug: 'dubai-airport-to-dubai-marina', mode: 'airport', from: 'pl_dxb_t3', to: 'pl_marina' },
+  { slug: 'dubai-airport-to-downtown-dubai', mode: 'airport', from: 'pl_dxb_t3', to: 'pl_downtown' },
+  { slug: 'dubai-airport-to-palm-jumeirah', mode: 'airport', from: 'pl_dxb_t3', to: 'pl_palm' },
+  { slug: 'abu-dhabi-airport-to-abu-dhabi-city', mode: 'airport', from: 'pl_auh', to: 'pl_ad_city' },
+  { slug: 'dwc-airport-to-dubai-marina', mode: 'airport', from: 'pl_dwc', to: 'pl_marina' },
+  { slug: 'nairobi-airport-to-nairobi-cbd', mode: 'airport', from: 'pl_nbo', to: 'pl_nbo_cbd' },
+  { slug: 'downtown-dubai-to-dubai-marina', mode: 'local', from: 'pl_downtown', to: 'pl_marina' },
+  { slug: 'dubai-to-abu-dhabi', mode: 'intercity', from: 'pl_downtown', to: 'pl_ad_city' },
+  { slug: 'dubai-to-sharjah', mode: 'intercity', from: 'pl_downtown', to: 'pl_sharjah' },
+  { slug: 'nairobi-to-masai-mara', mode: 'intercity', from: 'pl_nbo_cbd', to: 'pl_mara' },
+  { slug: 'dubai-half-day-car-with-driver', mode: 'hourly', from: 'pl_downtown', to: 'pl_downtown', hours: 5 },
+  { slug: 'dubai-full-day-car-with-driver', mode: 'hourly', from: 'pl_downtown', to: 'pl_downtown', hours: 10 },
 ];
 
 // ---------- Packages ----------

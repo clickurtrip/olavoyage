@@ -23,12 +23,12 @@ function Page({ title, children, updated }: { title: string; children: ReactNode
 export function About() {
   return (
     <Page title="About Ola Voyage">
-      <p className="mt-4 text-lg">{BUSINESS.legalName} is a Dubai tour operator. We run tours, airport transfers and holidays in the United Arab Emirates and Kenya, with our own teams in Dubai and Nairobi.</p>
+      <p className="mt-4 text-lg">{BUSINESS.legalName} is a Dubai tour operator. We run tours, transfers and holidays in the United Arab Emirates and Kenya, with our own teams in Dubai and Nairobi.</p>
       <p>When you book with us you book with the people who operate your trip: the drivers who pick you up, the team that runs the desert camp and the guides who know where the lions were this morning. That's why we can confirm most tours instantly and answer WhatsApp messages at any hour.</p>
       <h2>What we do</h2>
       <ul>
         <li>Tours and attraction tickets in Dubai and Abu Dhabi</li>
-        <li>Private airport transfers in Dubai, Abu Dhabi and Nairobi</li>
+        <li>Private transfers in Dubai, Abu Dhabi and Nairobi: airport, city, inter-city and cars with driver by the half or full day</li>
         <li>Safaris in the Masai Mara, Lake Nakuru and Lake Naivasha</li>
         <li>Holiday packages with hotels, transfers and tours in one price</li>
       </ul>
@@ -64,7 +64,7 @@ export function CancellationPolicy() {
         <li>Kenya safaris: free cancellation up to 48 hours before.</li>
         <li>No-shows and late cancellations are not refunded.</li>
       </ul>
-      <h2>Airport transfers</h2>
+      <h2>Transfers</h2>
       <ul>
         <li>Free cancellation up to 12 hours before pickup.</li>
         <li>Airport pickups include 60 minutes of free waiting after landing; other pickups 15 minutes.</li>
@@ -132,7 +132,7 @@ export function NotFound() {
         <p className="text-muted">It may have moved, or the link has a typo.</p>
         <div className="flex flex-wrap justify-center gap-2">
           <Link to="/things-to-do" className={btnClass('lime')}>Things to do</Link>
-          <Link to="/transfers" className={btnClass('line')}>Airport transfers</Link>
+          <Link to="/transfers" className={btnClass('line')}>Transfers</Link>
         </div>
       </div>
     </Layout>

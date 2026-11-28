@@ -82,14 +82,16 @@ export function PackageCard({ p }: { p: P }) {
 }
 
 export function RouteLink({ r }: { r: TransferRoute }) {
+  const name = r.mode === 'hourly' ? `${r.from.city} · ${r.hours === 5 ? 'half day (5 h)' : 'full day (10 h)'}` : `${r.from.code ?? r.from.name} → ${r.to.code ?? r.to.name}`;
+  const Icon = r.mode === 'hourly' ? Clock : r.from.type === 'airport' || r.to.type === 'airport' ? Plane : Car;
   return (
     <Link to={`/transfers/${r.slug}`} className="flex items-center justify-between gap-2.5 rounded-2xl border border-line bg-white px-4 py-3.5 transition hover:border-ink2">
       <div className="min-w-0">
         <b className="flex items-center gap-1.5 text-[14.5px]">
-          {r.from.type === 'airport' && <Plane className="size-4 shrink-0 text-lime-d" />}
-          <span className="truncate">{r.from.code ?? r.from.name} → {r.to.name}</span>
+          <Icon className="size-4 shrink-0 text-lime-d" />
+          <span className="truncate">{name}</span>
         </b>
-        <small className="text-[12.5px] text-muted">{minutesText(r.durationMin)} · per car</small>
+        <small className="text-[12.5px] text-muted">{r.mode === 'hourly' ? 'Car with driver' : minutesText(r.durationMin)} · per car</small>
       </div>
       <Price value={r.fromPrice} className="font-display font-extrabold whitespace-nowrap" />
     </Link>

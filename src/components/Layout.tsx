@@ -8,7 +8,7 @@ import { cn, whoName } from '@/lib/utils';
 
 const CATS = [
   { to: '/things-to-do', label: 'Things to do', icon: Ticket },
-  { to: '/transfers', label: 'Airport transfers', icon: Car },
+  { to: '/transfers', label: 'Transfers', icon: Car },
   { to: '/holiday-packages', label: 'Holiday packages', icon: Sun },
   { to: '/things-to-do/masai-mara', label: 'Kenya safaris', icon: PawPrint },
   { to: '/things-to-do?deals=1', label: 'Deals', icon: Gift },

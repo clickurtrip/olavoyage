@@ -52,8 +52,10 @@ Times are shown to travellers in the tour's own local time, labelled ("15:00 Dub
 Rules: closed weekdays and operational dates from the Activity; min/max pax; child/infant ages; private transfer per vehicle (`seats`); Rayna-linked tours: slots from Rayna (decision pending: live or "on request").
 
 ### `ov_transfer_search`
-**In:** `from`, `to` (place ids), `date`, `time`, `pax`, `bags`.
-**Out:** `TransferResult`: `from`, `to`, `distanceKm`, `durationMin`, `waitingMin`, `freeCancelHours`, `options[]` (one per vehicle class: Transfer Rate id, class, name, models, image, pax, bags, inclusions, price per car). Only vehicles that fit `pax` and `bags`.
+**In:** `mode` (`airport` / `local` / `intercity` / `hourly`), `from`, `to` (place ids; `to` = `from` for hourly), `date`, `time`, `pax`, `bags` (large), `handBags` (cabin), `childSeats`, `hours` (hourly: 5 = half day, 10 = full day), `returnDate`, `returnTime` (optional, not for hourly).
+**Rules:** airport = exactly one end is an airport; local = same city, no airport; intercity = different cities; hourly = ClickUrTrip's disposal rates (`auto-quote-transfer-disposal`). When the places don't fit the type, return 400 with a sentence for the traveller.
+**Out:** `TransferResult`: `mode`, `from`, `to`, `hours`, `withReturn`, `childSeats`, `distanceKm`, `durationMin`, `waitingMin`, `freeCancelHours`, `options[]` (one per vehicle class: Transfer Rate id, class, name, models, image, pax, bags, inclusions, **total price per car including the return trip and child seats**). Only vehicles that fit `pax` and the luggage.
+**Routes:** `ov_transfer_routes` items also carry `mode` (and `hours` for hourly pages, e.g. `dubai-full-day-car-with-driver`).
 
 ### `ov_package_quote`
 **In:** `packageId`, `date`, `rooms`, `adults`, `childrenWithBed`, `childrenNoBed`, `infants`.

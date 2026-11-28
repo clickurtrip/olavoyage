@@ -116,9 +116,9 @@ export const AI_BOTS = ['GPTBot', 'ChatGPT-User', 'OAI-SearchBot', 'ClaudeBot', 
 export const DEFAULTS: SettingsMap = {
   global: {
     titleSuffix: ' | Ola Voyage',
-    homeTitle: 'Ola Voyage | Dubai Tours, Desert Safari, Airport Transfers & Kenya Safaris',
-    homeDescription: 'Book Dubai and Abu Dhabi tours, desert safaris, airport transfers and Masai Mara safaris direct with Ola Voyage. Instant confirmation, free cancellation on most tours.',
-    defaultDescription: 'Tours, airport transfers and holiday packages in the UAE and Kenya, booked direct with Ola Voyage.',
+    homeTitle: 'Ola Voyage | Dubai Tours, Desert Safari, Transfers & Kenya Safaris',
+    homeDescription: 'Book Dubai and Abu Dhabi tours, desert safaris, transfers and Masai Mara safaris direct with Ola Voyage. Instant confirmation, free cancellation on most tours.',
+    defaultDescription: 'Tours, transfers and holiday packages in the UAE and Kenya, booked direct with Ola Voyage.',
     canonicalHost: 'https://olavoyage.ae',
     defaultIndex: true,
     logo: '',
@@ -133,7 +133,7 @@ export const DEFAULTS: SettingsMap = {
       whatsapp: '',
       openingHours: 'Mo-Su 00:00-23:59',
       sameAs: [],
-      description: 'Ola Voyage Tourism LLC: tours, airport transfers and holiday packages in the UAE and Kenya, run by its own teams in Dubai and Nairobi.',
+      description: 'Ola Voyage Tourism LLC: tours, transfers and holiday packages in the UAE and Kenya, run by its own teams in Dubai and Nairobi.',
       foundingYear: '',
     },
   },
@@ -156,7 +156,7 @@ export const DEFAULTS: SettingsMap = {
   ai: {
     enabled: true,
     llmsIntro:
-      'Ola Voyage (olavoyage.ae) is a Dubai tour operator selling tours, attraction tickets, airport transfers and holiday packages in the UAE and Kenya directly to travellers. Prices include VAT; most tours have free cancellation up to 24 hours before.',
+      'Ola Voyage (olavoyage.ae) is a Dubai tour operator selling tours, attraction tickets, transfers and holiday packages in the UAE and Kenya directly to travellers. Prices include VAT; most tours have free cancellation up to 24 hours before.',
   },
 };
 
@@ -181,7 +181,7 @@ export const VERIFY_PATTERN = /^[A-Za-z0-9_\-=.]{6,120}$/;
 export const STATIC_PAGES: { path: string; label: string }[] = [
   { path: '/', label: 'Home' },
   { path: '/things-to-do', label: 'All things to do' },
-  { path: '/transfers', label: 'Airport transfers' },
+  { path: '/transfers', label: 'Transfers' },
   { path: '/holiday-packages', label: 'Holiday packages' },
   { path: '/about', label: 'About' },
   { path: '/contact', label: 'Help and contact' },

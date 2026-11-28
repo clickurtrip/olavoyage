@@ -120,10 +120,19 @@ const PUBLIC: Record<string, Handler> = {
   },
 
   transfer_search: async ({ env, params, mock: m }) => {
-    const p = { from: str(params.from), to: str(params.to), date: str(params.date), time: str(params.time), pax: num(params.pax, 1), bags: num(params.bags) };
-    if (!p.from || !p.to) return error(400, 'Please choose where we pick you up and where you are going.', 'missing_places');
-    if (p.from === p.to) return error(400, 'Pickup and drop-off are the same place.', 'same_place');
-    const r = m ? mock.transferSearch(p) : await callBubble(env, 'ov_transfer_search', p);
+    const modes = ['airport', 'local', 'intercity', 'hourly'] as const;
+    const mode = (modes as readonly string[]).includes(str(params.mode)) ? (str(params.mode) as (typeof modes)[number]) : 'airport';
+    const p = {
+      mode, from: str(params.from), to: mode === 'hourly' ? str(params.from) : str(params.to), date: str(params.date), time: str(params.time),
+      pax: num(params.pax, 1), bags: num(params.bags), handBags: num(params.handBags), childSeats: num(params.childSeats),
+      hours: mode === 'hourly' ? (num(params.hours, 10) === 5 ? 5 : 10) : undefined,
+      returnDate: mode === 'hourly' ? '' : str(params.returnDate), returnTime: str(params.returnTime),
+    };
+    if (!p.from || !p.to) return error(400, mode === 'hourly' ? 'Please choose where we pick you up.' : 'Please choose where we pick you up and where you are going.', 'missing_places');
+    if (mode !== 'hourly' && p.from === p.to) return error(400, 'Pickup and drop-off are the same place.', 'same_place');
+    if (p.returnDate && p.returnDate < p.date) return error(400, 'The return date is before the pickup date.', 'bad_return');
+    const r = m ? mock.transferSearch(p) : await callBubble<Record<string, unknown> | null>(env, 'ov_transfer_search', p);
+    if (r && 'error' in r && r.error) return error(400, String(r.error), 'wrong_type');
     return r ?? error(404, "We don't cover that route yet. Message us on WhatsApp for a quote.", 'no_route');
   },
 

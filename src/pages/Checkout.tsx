@@ -30,7 +30,15 @@ function usePricedCart(items: CartItem[], coupon: string) {
 }
 
 function itemLine(i: CartItem) {
-  if (i.kind === 'transfer') return { title: `${i.fromName} → ${i.toName}`, sub: `${fmtDay(i.date)} · ${i.time} · ${i.title.replace(' transfer', '')} · ${i.pax.adults} guests` };
+  if (i.kind === 'transfer') {
+    const car = i.title.replace(/ (transfer|car with driver)$/, '');
+    const extras = [i.bags ? `${i.bags} large bags` : '', i.childSeats ? `${i.childSeats} child seat${i.childSeats > 1 ? 's' : ''}` : ''].filter(Boolean).join(', ');
+    if (i.mode === 'hourly') return { title: `${i.hours === 5 ? 'Half-day' : 'Full-day'} car with driver · ${i.fromName}`, sub: [`${fmtDay(i.date)} · ${i.time}`, `${i.hours} h`, car, `${i.pax.adults} guests`, extras].filter(Boolean).join(' · ') };
+    return {
+      title: `${i.fromName} → ${i.toName}`,
+      sub: [`${fmtDay(i.date)} · ${i.time}`, i.returnDate ? `return ${fmtDay(i.returnDate)} · ${i.returnTime}` : '', car, `${i.pax.adults} guests`, extras].filter(Boolean).join(' · '),
+    };
+  }
   if (i.kind === 'package') return { title: i.title, sub: `From ${fmtDay(i.date)} · ${i.optionName} · ${paxText(i.pax)}` };
   return { title: i.title, sub: [fmtDay(i.date), i.time, i.optionName, i.transferName, paxText(i.pax)].filter(Boolean).join(' · ') };
 }

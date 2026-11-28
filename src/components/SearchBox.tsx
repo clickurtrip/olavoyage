@@ -4,8 +4,9 @@ import { Car, MapPin, Search, Sun, Ticket } from 'lucide-react';
 import type { Destination, Place } from '@shared/types';
 import { api } from '@/lib/api';
 import { track } from '@/lib/track';
-import { addDaysIso, cn, plural } from '@/lib/utils';
-import { Counter, DateField, GuestsField, PlaceField, TimeField } from './Pickers';
+import { cn, plural } from '@/lib/utils';
+import { Counter, DateField, GuestsField } from './Pickers';
+import { DEFAULT_TQ, TransferForm, tqToParams } from './TransferForm';
 import { Btn } from './ui';
 
 type Tab = 'tours' | 'transfers' | 'packages';
@@ -18,11 +19,6 @@ export function SearchBox({ initial = 'tours', destinations }: { initial?: Tab; 
   const [date, setDate] = useState('');
   const [adults, setAdults] = useState(2);
   const [places, setPlaces] = useState<Place[]>([]);
-  const [from, setFrom] = useState('pl_dxb_t3');
-  const [to, setTo] = useState('');
-  const [tdate, setTdate] = useState(addDaysIso(3));
-  const [time, setTime] = useState('14:00');
-  const [pax, setPax] = useState(2);
   const [country, setCountry] = useState('');
   useEffect(() => {
     if (tab === 'transfers' && !places.length) api.places().then(setPlaces, () => undefined);
@@ -33,14 +29,10 @@ export function SearchBox({ initial = 'tours', destinations }: { initial?: Tab; 
       track('search', { search_term: q || city });
       const qs = new URLSearchParams({ ...(q ? { q } : {}), ...(date ? { date } : {}), ...(adults !== 2 ? { adults: String(adults) } : {}) });
       nav(`/things-to-do/${city}${qs.toString() ? `?${qs}` : ''}`);
-    } else if (tab === 'transfers') {
-      if (!to) return;
-      track('search', { search_term: `transfer ${from} ${to}` });
-      nav(`/transfers?${new URLSearchParams({ from, to, date: tdate, time, pax: String(pax) })}`);
     } else nav(`/holiday-packages${country ? `?country=${country}` : ''}`);
   };
 
-  const TABS: [Tab, string, typeof Ticket][] = [['tours', 'Things to do', Ticket], ['transfers', 'Airport transfers', Car], ['packages', 'Holiday packages', Sun]];
+  const TABS: [Tab, string, typeof Ticket][] = [['tours', 'Things to do', Ticket], ['transfers', 'Transfers', Car], ['packages', 'Holiday packages', Sun]];
   return (
     <div className="max-w-[1020px] rounded-[20px] bg-white p-2.5 text-ink shadow-pop">
       <div className="flex flex-wrap gap-1 px-1 pt-1 pb-2.5" role="tablist">
@@ -51,6 +43,11 @@ export function SearchBox({ initial = 'tours', destinations }: { initial?: Tab; 
           </button>
         ))}
       </div>
+      {tab === 'transfers' ? (
+        <div className="px-1 pb-1">
+          <TransferForm value={DEFAULT_TQ} places={places} onSubmit={(q) => { track('search', { search_term: `transfer ${q.mode}` }); nav(`/transfers?${tqToParams(q)}`); }} />
+        </div>
+      ) : (
       <form onSubmit={(e) => { e.preventDefault(); go(); }}
         className={cn('grid overflow-visible rounded-[14px] border border-line [&>*]:border-line max-md:[&>*]:border-b md:[&>*:not(:last-child)]:border-r',
           tab === 'packages' ? 'md:grid-cols-[1.6fr_1fr_auto]' : 'md:grid-cols-[1.3fr_1.3fr_1fr_1fr_auto]')}>
@@ -76,22 +73,6 @@ export function SearchBox({ initial = 'tours', destinations }: { initial?: Tab; 
             </GuestsField>
           </>
         )}
-        {tab === 'transfers' && (
-          <>
-            <PlaceField label="Pickup" places={places} value={from} onChange={setFrom} exclude={to} />
-            <PlaceField label="Drop-off" places={places} value={to} onChange={setTo} exclude={from} />
-            <DateField value={tdate} onChange={setTdate} min={addDaysIso(1)} />
-            <div className="grid grid-cols-2 max-md:border-b md:border-r">
-              <TimeField value={time} onChange={setTime} label="Time" />
-              <label className="flex flex-col gap-0.5 px-4 py-2.5">
-                <small className="text-xs font-medium text-muted">Guests</small>
-                <select value={pax} onChange={(e) => setPax(Number(e.target.value))} className="border-0 bg-transparent p-0 text-[15px] font-semibold outline-none">
-                  {Array.from({ length: 14 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
-                </select>
-              </label>
-            </div>
-          </>
-        )}
         {tab === 'packages' && (
           <>
             <label className="flex min-w-0 flex-col gap-0.5 px-4 py-2.5">
@@ -105,10 +86,11 @@ export function SearchBox({ initial = 'tours', destinations }: { initial?: Tab; 
             <div className="flex flex-col justify-center px-4 py-2.5 text-sm text-muted">Hotels, transfers and tours in one price</div>
           </>
         )}
-        <Btn type="submit" className="h-auto min-h-[52px] rounded-none md:rounded-r-[13px]" disabled={tab === 'transfers' && !to}>
+        <Btn type="submit" className="h-auto min-h-[52px] rounded-none md:rounded-r-[13px]">
           <Search className="size-[18px]" />Search
         </Btn>
       </form>
+      )}
     </div>
   );
 }
