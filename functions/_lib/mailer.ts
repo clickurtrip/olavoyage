@@ -18,7 +18,7 @@ export class MailError extends Error {
 export async function sendMail(env: Env, to: { email: string; name?: string }, subject: string, html: string) {
   if (!env.ZEPTOMAIL_TOKEN) throw new Error('Email is not set up yet.');
   const token = env.ZEPTOMAIL_TOKEN.startsWith('Zoho-enczapikey') ? env.ZEPTOMAIL_TOKEN : `Zoho-enczapikey ${env.ZEPTOMAIL_TOKEN}`;
-  const res = await fetch(env.ZEPTOMAIL_API_URL || 'https://api.zeptomail.com/v1.1/email', {
+  const res = await fetch(env.ZEPTOMAIL_API_URL || 'https://cpaas.zoho.in/v1.1/email', {
     method: 'POST',
     headers: { authorization: token, 'content-type': 'application/json', accept: 'application/json' },
     body: JSON.stringify({

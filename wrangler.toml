@@ -21,7 +21,7 @@ BUBBLE_API_BASE = "https://clickurtrip.com/version-test/api/1.1/wf"
 USE_MOCK = "0"
 MAIL_FROM = "noreply@olavoyage.ae"
 MAIL_FROM_NAME = "Ola Voyage"
-ZEPTOMAIL_API_URL = "https://api.zeptomail.com/v1.1/email"
+ZEPTOMAIL_API_URL = "https://cpaas.zoho.in/v1.1/email"
 
 [assets]
 directory = "./dist"
