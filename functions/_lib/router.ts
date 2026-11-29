@@ -35,13 +35,15 @@ type Handler = (ctx: Ctx) => Promise<Response | unknown>;
  * Endpoints already built in Bubble. Add a name here once its ov_* workflow is live on the
  * Bubble version BUBBLE_API_BASE points to; until then it keeps using the sample data.
  */
-const BUBBLE_LIVE = new Set<string>(['activities']);
+const BUBBLE_LIVE = new Set<string>(['activities', 'login']);
 
 /**
  * "activities" switches the whole activity side together: destinations, listings, detail pages,
  * live quotes and the price of activity lines in the cart (Bubble: ov_activities_list + ov_activity_detail).
  */
 const activitiesLive = (env: Env) => !useMock(env) && BUBBLE_LIVE.has('activities');
+/** "login": travellers are found or created in Bubble (ov_customer_login) as Ola Voyage B2C customers. */
+const loginLive = (env: Env) => !useMock(env) && BUBBLE_LIVE.has('login');
 
 /** Prices real activity lines with the live quote, so the sample cart and booking flow still work with Bubble activities. */
 async function preprice(env: Env, items: CartItem[]) {
@@ -182,34 +184,35 @@ const PUBLIC: Record<string, Handler> = {
     return json({ sent: true }, { headers: { 'set-cookie': cookie } });
   },
 
-  otp_verify: async ({ env, params, request, mock: m }) => {
+  otp_verify: async ({ env, params, request }) => {
     const email = str(params.email).trim().toLowerCase();
     const code = str(params.code).trim();
     const name = str(params.name).trim();
     const secure = secureOf(request);
-    if (m && !env.ZEPTOMAIL_TOKEN) {
-      const user = mock.otpVerify(email, code, name);
-      if (!user) return error(401, 'That code is not right. Please check and try again.', 'invalid_otp');
-      return loggedIn(env, user, secure);
+    if (!env.ZEPTOMAIL_TOKEN) {
+      // No email service yet: sample code 123456 (preview only).
+      if (!mock.otpVerify(email, code, name)) return error(401, 'That code is not right. Please check and try again.', 'invalid_otp');
+    } else {
+      const check = await verifyChallenge(env, request, email, code);
+      if (check !== 'ok') {
+        const messages: Record<string, [number, string]> = {
+          no_code: [400, 'Please ask for a new code.'],
+          expired: [400, 'That code has expired. Please ask for a new one.'],
+          wrong: [401, 'That code is not right. Please check and try again.'],
+          locked: [429, 'Too many wrong tries. Please ask for a new code.'],
+        };
+        const [status, message] = messages[check];
+        return error(status, message, `otp_${check}`);
+      }
     }
-    const check = await verifyChallenge(env, request, email, code);
-    if (check !== 'ok') {
-      const messages: Record<string, [number, string]> = {
-        no_code: [400, 'Please ask for a new code.'],
-        expired: [400, 'That code has expired. Please ask for a new one.'],
-        wrong: [401, 'That code is not right. Please check and try again.'],
-        locked: [429, 'Too many wrong tries. Please ask for a new code.'],
-      };
-      const [status, message] = messages[check];
-      return error(status, message, `otp_${check}`);
-    }
-    // Bubble finds or creates the traveller as an Ola Voyage B2C customer (own ledger).
-    if (m) return loggedIn(env, mock.otpVerify(email, '123456', name)!, secure, [clearChallengeCookie()]);
+    const extra = env.ZEPTOMAIL_TOKEN ? [clearChallengeCookie()] : [];
+    if (!loginLive(env)) return loggedIn(env, mock.otpVerify(email, '123456', name)!, secure, extra);
+    // Bubble finds or creates the traveller as an Ola Voyage B2C customer (own ledger, billed by Ola Voyage).
     const c = await callBubble<{ userId?: string; name?: string; email?: string; mobile?: string; country?: string; deleted?: boolean }>(env, 'ov_customer_login', { email, name });
     if (!c?.userId) return error(502, "We couldn't log you in. Please try again.", 'login_failed');
     if (c.deleted) return error(403, "This account can't be used. Please use a different email.", 'account_closed');
     const user: User = { id: c.userId, name: c.name || name || email.split('@')[0], email: c.email || email, mobile: c.mobile || undefined, country: c.country || undefined, emailVerified: true };
-    return loggedIn(env, user, secure, [clearChallengeCookie()]);
+    return loggedIn(env, user, secure, extra);
   },
 
   logout: async () => {

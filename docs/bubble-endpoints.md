@@ -74,9 +74,10 @@ Rules: closed weekdays and operational dates from the Activity; min/max pax; chi
 
 ## 5. Login, booking and payment (logged in)
 
-### `ov_customer_login`
-**In:** `email`, `name`. Find the User by email or create a **B2C** User + Customer under the **Ola Voyage** office (same steps as `new-b2c-google-user` + `New-User-To-Customer-Create`, no ClickUrTrip emails, no MailerLite).
-**Out:** `{ userId, name, email, mobile, country, deleted }`.
+### `ov_customer_login` ✅ built (test, 29 Nov)
+**In:** `email`, `name`. **Out:** `{ userId, email, name, mobile, country, deleted, hasCustomer }`.
+Steps: find or create the User by email → if the user has no Customer yet and is B2C (or has no type): B2C set-up as `new-b2c-google-user`, email verified, no registration email, **OV Customer** = yes, markup "B2C Default", default currency **AED** → `New-User-To-Customer-Create`, which bills non-INR customers from **Ola Voyage Tourism LLC SOC** (so the traveller's ledger sits under Ola Voyage) → record login time and mark OV Customer.
+Note: Bubble fills User Type = B2C on every new account, so "User Type is empty" can't be used to spot new users (the same check in `vc_customer_login` never runs; fix it there before VizaCafe uses Bubble login).
 
 ### `ov_booking_create`
 **In:** `user_id`, `email`, `items` (JSON), `guest` (JSON `GuestDetails`: names, mobile, country, requests, per-item flight/pickup/drop-off), `coupon`, `source`, `attribution`.
