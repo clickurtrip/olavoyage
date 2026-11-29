@@ -78,6 +78,11 @@ export type TransferChoice = {
   seats?: number;
 };
 
+/** Shared pickup price for one pickup area (per person, AED, VAT included). */
+export type SicPrice = { adult: number; child: number; minPax?: number; maxPax?: number };
+/** A private car that can do this trip from one pickup area (per car, AED, VAT included). */
+export type CarPrice = { unit: number; seats: number; name: string };
+
 /** An option of an activity (ClickUrTrip "Activity Options"), e.g. "Level 124 & 125 · Prime hours". */
 export type ActivityOption = {
   id: string;
@@ -95,6 +100,13 @@ export type ActivityOption = {
   /** Priced per vehicle (private tours): `adult` is the price per car of `seats` guests. */
   perVehicle?: boolean;
   seats?: number;
+  /** Ways of getting there this option offers. */
+  modes?: GetThere[];
+  /** Transfer prices by pickup area id, so the page can show totals instantly (the server re-checks every quote). */
+  sicByArea?: Record<string, SicPrice>;
+  pvtByArea?: Record<string, CarPrice[]>;
+  /** Fewest guests per booking for this option's ticket. */
+  minPax?: number;
 };
 
 export type Faq = { q: string; a: string };
@@ -122,6 +134,8 @@ export type ActivityDetail = ActivityCard & {
   related: ActivityCard[];
   /** Pickup areas offered for shared and private transfers. */
   pickupAreas?: PickupArea[];
+  /** Pickup area chosen at first (Bur Dubai, else Deira). */
+  defaultAreaId?: string;
 };
 
 export type Pax = { adults: number; children: number; infants: number };

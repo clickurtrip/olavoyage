@@ -53,7 +53,23 @@ export function activity(slug: string): ActivityDetail | null {
   const a = ACTIVITIES.find((x) => x.slug === slug);
   if (!a) return null;
   const related = ACTIVITIES.filter((x) => x.id !== a.id && x.citySlug === a.citySlug).slice(0, 4).map(toCard);
-  return { ...a, related, modes: modesOf(a), pickupAreas: a.country === 'AE' ? SAMPLE_AREAS : [] };
+  const areas = a.country === 'AE' ? SAMPLE_AREAS : [];
+  const options = a.options.map((o) => {
+    const sh = o.transfers.find((t) => t.id === 'shared');
+    const pr = o.transfers.find((t) => t.id === 'private');
+    const modes: ('direct' | 'sic' | 'pvt')[] = [];
+    if (o.transfers.some((t) => t.id === 'none')) modes.push('direct');
+    if (sh && areas.length) modes.push('sic');
+    if (pr && areas.length) modes.push('pvt');
+    if (!modes.length) modes.push('direct');
+    return {
+      ...o,
+      modes,
+      sicByArea: sh && areas.length ? Object.fromEntries(areas.map((ar) => [ar.id, { adult: sh.extra.amount, child: sh.extra.amount }])) : undefined,
+      pvtByArea: pr && areas.length ? Object.fromEntries(areas.map((ar) => [ar.id, [{ unit: pr.extra.amount, seats: 4, name: 'Sedan' }, { unit: r2(pr.extra.amount * 1.4), seats: 7, name: '7 Seater Van' }]])) : undefined,
+    };
+  });
+  return { ...a, options, related, modes: modesOf(a), pickupAreas: areas, defaultAreaId: areas.find((x) => x.name === 'Bur Dubai')?.id };
 }
 
 const today = () => new Date(Date.now() + 4 * 3600_000).toISOString().slice(0, 10); // Dubai time

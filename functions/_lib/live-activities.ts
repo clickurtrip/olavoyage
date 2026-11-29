@@ -9,7 +9,7 @@
 //   and Private (PVT, per car, with the cars it can use). Only linked transfers are offered, for the guest's pickup area.
 // - Tours (Tour Type "Tour") are always sold with a transfer; other types can also be booked as ticket only.
 import type {
-  ActivityCard, ActivityDetail, ActivityOption, ActivityQuote, CartItem, CountryCode, Destination, GetThere, ModePrices, PickupArea, PricedItem,
+  ActivityCard, ActivityDetail, ActivityOption, ActivityQuote, CarPrice, CartItem, CountryCode, Destination, GetThere, ModePrices, PickupArea, PricedItem, SicPrice,
 } from '../../shared/types';
 import { callBubble } from './bubble';
 import { cached } from './cache';
@@ -164,8 +164,41 @@ export async function liveActivity(env: Env, slug: string): Promise<ActivityDeta
     const key = r.optionId || r.id;
     groups.set(key, [...(groups.get(key) ?? []), r]);
   }
+  const todayIso = today(country(a.countryCode));
+  const allowedCars = new Set(a.vehiclesAllowed ?? []);
+  const seatsOf = (v: RawVehicle) => v.pax || v.paxBags;
+  /** Current linked transfers of a rate, as per-area price tables (the quote re-checks the date). */
+  const tablesFor = (rate: RawRate) => {
+    const linked = new Set(rate.transferRates ?? []);
+    const list = (transfers.rates.find((x) => x.rateId === rate.id)?.transfers ?? [])
+      .filter((t) => t.active && (!linked.size || linked.has(t.id)) && (!t.validTill || dayOf(t.validTill) >= todayIso));
+    const sic: Record<string, SicPrice> = {};
+    const pvt: Record<string, CarPrice[]> = {};
+    for (const t of list) {
+      if (isSic(t) && t.adult > 0)
+        for (const ar of t.pickup) if (!sic[ar] || t.adult < sic[ar].adult) sic[ar] = { adult: t.adult, child: t.child || t.adult, minPax: t.sicMin || undefined, maxPax: t.sicMax || undefined };
+      if (isPvt(t) && t.unit > 0) {
+        const cars = t.vehicles.filter((v) => (!allowedCars.size || allowedCars.has(v.id)) && seatsOf(v) > 0);
+        for (const ar of t.pickup)
+          for (const v of cars) {
+            const row = (pvt[ar] ??= []);
+            const same = row.find((c) => c.name === v.name);
+            if (!same) row.push({ unit: t.unit, seats: seatsOf(v), name: v.name });
+            else if (t.unit < same.unit) same.unit = t.unit;
+          }
+      }
+    }
+    for (const ar of Object.keys(pvt)) pvt[ar].sort((x, y) => x.seats - y.seats || x.unit - y.unit);
+    return { sic, pvt };
+  };
+
   const options: ActivityOption[] = [...groups.entries()].map(([id, rs]) => {
     const cheapest = rs.reduce((m, r) => (r.adult < m.adult ? r : m), rs[0]);
+    const { sic, pvt } = tablesFor(cheapest);
+    const modes: GetThere[] = [];
+    if (ticketOnlyAllowed(a.tourType) || (!Object.keys(sic).length && !Object.keys(pvt).length)) modes.push('direct');
+    if (Object.keys(sic).length) modes.push('sic');
+    if (Object.keys(pvt).length) modes.push('pvt');
     return {
       id,
       name: cheapest.option || base.name,
@@ -175,8 +208,15 @@ export async function liveActivity(env: Env, slug: string): Promise<ActivityDeta
       wasAdult: cheapest.was > cheapest.adult ? aed(cheapest.was) : undefined,
       transfers: [],
       timed: rs.some((r) => r.slots?.length),
+      modes,
+      sicByArea: Object.keys(sic).length ? sic : undefined,
+      pvtByArea: Object.keys(pvt).length ? pvt : undefined,
+      minPax: Math.max(1, cheapest.minPax || 0, a.minPax || 0),
     };
   }).sort((x, y) => x.adult.amount - y.adult.amount);
+  const pickupAreas = [...transfers.areas].filter((x) => x.id && x.name).sort((x, y) => x.name.localeCompare(y.name));
+  const defaultAreaId = (pickupAreas.find((x) => /^bur dubai$/i.test(x.name)) ?? pickupAreas.find((x) => /^deira$/i.test(x.name))
+    ?? pickupAreas.find((x) => /bur dubai|deira/i.test(x.name)) ?? pickupAreas[0])?.id;
 
   const first = rates[0];
   const refundable = rates.some((r) => /^refund/i.test(r.cancelPolicy));
@@ -210,7 +250,8 @@ export async function liveActivity(env: Env, slug: string): Promise<ActivityDeta
     faqs: (a.faqs ?? []).filter((f) => f.q && f.a),
     related,
     freeCancellation: refundable,
-    pickupAreas: [...transfers.areas].filter((x) => x.id && x.name).sort((x, y) => x.name.localeCompare(y.name)),
+    pickupAreas,
+    defaultAreaId,
   };
 }
 
@@ -271,22 +312,24 @@ export async function liveActivityQuote(env: Env, p: QuoteIn): Promise<ActivityQ
     if (mode === 'sic') {
       const sic = usable.filter((t) => isSic(t) && t.adult > 0 && (!t.sicMax || pax <= t.sicMax)).sort((x, y) => x.adult - y.adult)[0];
       if (!sic) return no('Shared pickup is not available from this area on this date. Try a private transfer or message us on WhatsApp.');
-      if (sic.sicMin && pax < sic.sicMin) return no(`Shared pickup needs at least ${sic.sicMin} guests. Try a private transfer.`);
+      const sicMin = Math.max(2, sic.sicMin || 0);
+      if (pax < sicMin) return no(`Shared pickup needs at least ${sicMin} guests. For fewer guests choose a private transfer.`);
       const add = r2(sic.adult * adults + (sic.child || sic.adult) * children);
       lines.push({ label: `Shared pickup × ${pax} guest${pax > 1 ? 's' : ''}`, amount: add });
       if (was) was = r2(was + add);
     } else {
       const allowed = new Set(a.vehiclesAllowed ?? []);
-      let best: { price: number; cars: number; name: string } | null = null;
+      let best: { price: number; cars: number; name: string; seats: number } | null = null;
       for (const t of usable.filter((x) => isPvt(x) && x.unit > 0)) {
         const cars = t.vehicles.filter((v) => (!allowed.size || allowed.has(v.id)) && (v.pax || v.paxBags) > 0);
         if (!cars.length) continue;
         const seats = (v: RawVehicle) => v.pax || v.paxBags;
-        const fit = cars.filter((v) => seats(v) >= pax).sort((x, y) => seats(x) - seats(y))[0];
-        const pick = fit ?? cars.sort((x, y) => seats(y) - seats(x))[0];
-        const n = fit ? 1 : Math.ceil(pax / seats(pick));
-        const price = r2(t.unit * n);
-        if (!best || price < best.price) best = { price, cars: n, name: pick.name };
+        const fits = cars.filter((v) => seats(v) >= pax);
+        const choices = fits.length ? fits.map((v) => ({ v, n: 1 })) : [cars.sort((x, y) => seats(y) - seats(x))[0]].map((v) => ({ v, n: Math.ceil(pax / seats(v)) }));
+        for (const { v, n } of choices) {
+          const price = r2(t.unit * n);
+          if (!best || price < best.price || (price === best.price && seats(v) < best.seats)) best = { price, cars: n, name: v.name, seats: seats(v) };
+        }
       }
       if (!best) return no('Private transfer is not available from this area on this date. Message us on WhatsApp and we will arrange it.');
       vehicle = best.name;
