@@ -86,11 +86,22 @@ Rules: closed weekdays and operational dates from the Activity; min/max pax; chi
 Steps: find or create the User by email → if the user has no Customer yet and is B2C (or has no type): B2C set-up as `new-b2c-google-user`, email verified, no registration email, **OV Customer** = yes, markup "B2C Default", default currency **AED** → `New-User-To-Customer-Create`, which bills non-INR customers from **Ola Voyage Tourism LLC SOC** (so the traveller's ledger sits under Ola Voyage) → record login time and mark OV Customer.
 Note: Bubble fills User Type = B2C on every new account, so "User Type is empty" can't be used to spot new users (the same check in `vc_customer_login` never runs; fix it there before VizaCafe uses Bubble login).
 
-### `ov_booking_create`
-**In:** `user_id`, `email`, `items` (JSON), `guest` (JSON `GuestDetails`: names, mobile, country, requests, per-item flight/pickup/drop-off), `coupon`, `source`, `attribution`.
-**Steps:** re-price with `ov_cart_price` (never trust the site) → one **Query** (office Ola Voyage, customer = the traveller, source Website, status Awaiting Payment) → one **Confirmed File** → per item the existing `booking-transfer-create`, `booking-activity-create` or package confirmation → schedule expiry after 48 h → return.
+### `ov_booking_create` (design agreed 29 Nov: reuse ClickUrTrip's online booking chain, no changes to shared workflows)
+**In:** `user_id`, `email`, `items` (JSON, already priced by the site's server with the private key, never by the browser), `guest` (JSON), `coupon`, `source`, `attribution`.
+
+ClickUrTrip's own B2C site books activities like this, and Ola Voyage reuses it as is:
+1. **Query** (`query_details`): customer = the traveller's Customer (billing office Ola Voyage), service Activity, source Website/API, status *Awaiting Payment*, dates and pax, conversation (same fields as `vc_application_create`).
+2. **Quotation** (`custom.quotation`, the cart): Query, Customer, **Office = Ola Voyage**, currency AED, ROE 1, guest name, contact no., pax counts.
+3. Per cart item, schedule **`Auto-Quote-Activity`** (`cpSXo`) with Quote, Activity, Activity Rate (the chosen option's rate), Transfer Type (Ticket Only / Sharing / Private), Date, Total Pax, ROE 1, Pickup Area, Drop Area (activity's Area), Vehicle and Vehicle Count. It creates the **Add To Quote** line with ticket + transfer costs, slot, cancellation, inclusions.
+4. Set the selling side so the books match what the traveller pays (website price incl. VAT): Add To Quote per-pax selling / markups, Quotation totals (`total_quote_number`, `office_cur_total_number`, quote total).
+5. Return the booking (file no. = Query No).
+
+**Confirmation after payment** (`ov_payment_verify`): run ClickUrTrip's **`Online-Booking-Confirm`** (`coaNc`, params Quotation + Payment_Id). It creates the Confirmed File (entry office = Quotation's Office, amounts from the Quotation), the gateway **Receipt** (`Online_Payment_Receipt`), and per Add To Quote **`Online-Activity-Confirm`** (Activity Booking, Individual Booking, Ticket, Service Booking, SIC/PVT transfer duty `select-SS-transfers`, Conf Individual Selling, **Invoice** under the file's office, Referral). Staff get the usual "New online booking" notification.
+
+**Ola Voyage-only fixes, in Ola Voyage steps:** the shared receipt step records the money into the *first* ledger whose name contains "Nomod", whichever company it belongs to; Ola Voyage's step re-points that receipt (and its transaction) to **Ola Voyage's own Nomod ledger**, then adds the **Gateway Charge** row.
+
 **Duplicate rule:** an Awaiting Payment booking with the same items for this email is returned with `existing: true`.
-**Out:** `{ booking: Booking }` (id = file number, e.g. `OV-2612004`).
+**Out:** `{ booking: Booking }`.
 
 ### `ov_payment_link_create`
 **In:** `booking`, `email`, `success_url`, `failure_url`, `cancel_url`.
