@@ -34,7 +34,7 @@ type RawTransfer = {
   id: string; type: string; pickup: string[]; validFrom: string; validTill: string; active: boolean;
   adult: number; child: number; unit: number; maxHr: number; sicMin: number; sicMax: number; vehicles: RawVehicle[];
 };
-type RawTransfers = { rates: { rateId: string; transfers: RawTransfer[] }[]; areas: PickupArea[] };
+type RawTransfers = { rates: { rateId: string; transfers: RawTransfer[] }[]; areas: PickupArea[]; searched: RawTransfer[]; searchedAreas: PickupArea[] };
 
 const CUR = 'AED';
 const aed = (amount: number) => ({ amount: Math.round(amount * 100) / 100, currency: CUR });
@@ -100,6 +100,16 @@ function card(a: RawActivity): ActivityCard {
   };
 }
 
+/**
+ * Transfers offered with a rate: the ones linked to it (tours, "Tour Transfer Rates"); if none are linked,
+ * the ones found by location like ClickUrTrip's own quotes: pickup area -> the activity's area, same service type, round trip.
+ */
+function transfersFor(t: RawTransfers, rate: RawRate): RawTransfer[] {
+  const linkedIds = new Set(rate.transferRates ?? []);
+  if (linkedIds.size) return (t.rates.find((x) => x.rateId === rate.id)?.transfers ?? []).filter((x) => linkedIds.has(x.id));
+  return t.searched;
+}
+
 // ---------- Bubble calls (cached at the edge, purged by /api/cache_purge) ----------
 
 export const rawActivities = (env: Env) =>
@@ -117,7 +127,7 @@ const rawDetail = (env: Env, id: string) =>
 const rawTransfers = (env: Env, id: string) =>
   cached('bubble_activity_transfers', { id }, async () => {
     const r = await callBubble<RawTransfers>(env, 'ov_activity_transfers', { activity: id });
-    return { rates: r?.rates ?? [], areas: r?.areas ?? [] };
+    return { rates: r?.rates ?? [], areas: r?.areas ?? [], searched: r?.searched ?? [], searchedAreas: r?.searchedAreas ?? [] };
   });
 
 export async function liveActivities(env: Env, p: { city?: string; category?: string; country?: string }): Promise<ActivityCard[]> {
@@ -156,7 +166,7 @@ export async function liveActivity(env: Env, slug: string): Promise<ActivityDeta
   if (!a?.id) return null;
   const base = card({ ...a, slug: hit.slug || slugify(hit.name), sicFrom: hit.sicFrom, pvtFrom: hit.pvtFrom });
   const rates = (a.rates ?? []).filter((r) => r.adult > 0);
-  const transfers = base.modes?.sic || base.modes?.pvt ? await rawTransfers(env, a.id) : { rates: [], areas: [] };
+  const transfers: RawTransfers = base.modes?.sic || base.modes?.pvt ? await rawTransfers(env, a.id) : { rates: [], areas: [], searched: [], searchedAreas: [] };
 
   // One option per ClickUrTrip "Activity Option" (the ticket); the way of getting there is chosen separately.
   const groups = new Map<string, RawRate[]>();
@@ -169,9 +179,7 @@ export async function liveActivity(env: Env, slug: string): Promise<ActivityDeta
   const seatsOf = (v: RawVehicle) => v.pax || v.paxBags;
   /** Current linked transfers of a rate, as per-area price tables (the quote re-checks the date). */
   const tablesFor = (rate: RawRate) => {
-    const linked = new Set(rate.transferRates ?? []);
-    const list = (transfers.rates.find((x) => x.rateId === rate.id)?.transfers ?? [])
-      .filter((t) => t.active && (!linked.size || linked.has(t.id)) && (!t.validTill || dayOf(t.validTill) >= todayIso));
+    const list = transfersFor(transfers, rate).filter((t) => t.active && (!t.validTill || dayOf(t.validTill) >= todayIso));
     const sic: Record<string, SicPrice> = {};
     const pvt: Record<string, CarPrice[]> = {};
     for (const t of list) {
@@ -214,7 +222,11 @@ export async function liveActivity(env: Env, slug: string): Promise<ActivityDeta
       minPax: Math.max(1, cheapest.minPax || 0, a.minPax || 0),
     };
   }).sort((x, y) => x.adult.amount - y.adult.amount);
-  const pickupAreas = [...transfers.areas].filter((x) => x.id && x.name).sort((x, y) => x.name.localeCompare(y.name));
+  const usesSearch = rates.some((r) => !(r.transferRates ?? []).length);
+  const seen = new Set<string>();
+  const pickupAreas = [...transfers.areas, ...(usesSearch ? transfers.searchedAreas : [])]
+    .filter((x) => x.id && x.name && !seen.has(x.id) && !!seen.add(x.id))
+    .sort((x, y) => x.name.localeCompare(y.name));
   const defaultAreaId = (pickupAreas.find((x) => /^bur dubai$/i.test(x.name)) ?? pickupAreas.find((x) => /^deira$/i.test(x.name))
     ?? pickupAreas.find((x) => /bur dubai|deira/i.test(x.name)) ?? pickupAreas[0])?.id;
 
@@ -306,9 +318,7 @@ export async function liveActivityQuote(env: Env, p: QuoteIn): Promise<ActivityQ
 
   if (mode !== 'direct') {
     if (!p.areaId) return no('Choose your pickup area to see the price.');
-    const linked = new Set(rate.transferRates ?? []);
-    const all = (await rawTransfers(env, a.id)).rates.find((x) => x.rateId === rate.id)?.transfers ?? [];
-    const usable = all.filter((t) => t.active && (!linked.size || linked.has(t.id)) && t.pickup.includes(p.areaId!) && validOn(t.validFrom, t.validTill, date));
+    const usable = transfersFor(await rawTransfers(env, a.id), rate).filter((t) => t.active && t.pickup.includes(p.areaId!) && validOn(t.validFrom, t.validTill, date));
     if (mode === 'sic') {
       const sic = usable.filter((t) => isSic(t) && t.adult > 0 && (!t.sicMax || pax <= t.sicMax)).sort((x, y) => x.adult - y.adult)[0];
       if (!sic) return no('Shared pickup is not available from this area on this date. Try a private transfer or message us on WhatsApp.');
