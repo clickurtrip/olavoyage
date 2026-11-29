@@ -7,6 +7,14 @@ const LOGO = `${SITE}/images/logo.png`;
 const GREEN = '#B0CB21';
 const INK = '#1D2320';
 
+export class MailError extends Error {
+  readonly code: string;
+  constructor(code: string) {
+    super("We couldn't send the email. Please try again in a minute.");
+    this.code = code;
+  }
+}
+
 export async function sendMail(env: Env, to: { email: string; name?: string }, subject: string, html: string) {
   if (!env.ZEPTOMAIL_TOKEN) throw new Error('Email is not set up yet.');
   const token = env.ZEPTOMAIL_TOKEN.startsWith('Zoho-enczapikey') ? env.ZEPTOMAIL_TOKEN : `Zoho-enczapikey ${env.ZEPTOMAIL_TOKEN}`;
@@ -21,8 +29,11 @@ export async function sendMail(env: Env, to: { email: string; name?: string }, s
     }),
   });
   if (!res.ok) {
-    console.error('ZeptoMail error', res.status, await res.text().catch(() => ''));
-    throw new Error("We couldn't send the email. Please try again in a minute.");
+    const body = await res.text().catch(() => '');
+    console.error('ZeptoMail error', res.status, body);
+    // ZeptoMail's own error code (e.g. TM_3201 = sender domain not verified) helps fix the setup; it holds no private data.
+    const code = /"code"\s*:\s*"([A-Z]+_\d+)"/.exec(body)?.[1] ?? `http_${res.status}`;
+    throw new MailError(code);
   }
 }
 

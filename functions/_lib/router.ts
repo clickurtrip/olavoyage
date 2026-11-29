@@ -16,7 +16,7 @@ import { liveActivities, liveActivity, liveActivityQuote, liveCountryOf, liveDes
 import type { Session } from './session';
 import { clearSessionCookie, clearWhoCookie, createSessionCookie, readSession, whoCookie } from './session';
 import { canSend, clearChallengeCookie, createChallenge, verifyChallenge } from './otp';
-import { bookingEmail, otpEmail, sendMail } from './mailer';
+import { bookingEmail, MailError, otpEmail, sendMail } from './mailer';
 import { saveLead } from './admin/store';
 
 type Ctx = {
@@ -401,6 +401,7 @@ export async function handle(request: Request, env: Env): Promise<Response> {
     return isResponse(result) ? result : json(result);
   } catch (e) {
     if (e instanceof BubbleError) return error(e.status >= 500 ? 502 : e.status, e.message, 'bubble_error');
+    if (e instanceof MailError) return error(502, e.message, `mail_${e.code}`);
     console.error(e);
     return error(500, 'Something went wrong. Please try again.');
   }
