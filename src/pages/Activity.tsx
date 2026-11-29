@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Car, Check, ChevronDown, Clock, Heart, Image as ImageIcon, Languages, MapPin, RotateCcw, Share2, ShieldCheck, Smartphone, X, Zap, Lock, MessageCircle } from 'lucide-react';
-import type { ActivityDetail, ActivityQuote, Pax } from '@shared/types';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Car, Check, ChevronDown, Clock, Heart, Image as ImageIcon, Languages, Loader2, MapPin, RotateCcw, Share2, ShieldCheck, Smartphone, X, Zap, Lock, MessageCircle } from 'lucide-react';
+import type { ActivityDetail, ActivityQuote, GetThere, Pax } from '@shared/types';
 import { ActivityCard } from '@/components/Cards';
+import { GET_THERE, GetThereCapsules, isGetThere, modesAvailable } from '@/components/GetThere';
 import { Layout } from '@/components/Layout';
 import { Counter, GuestsField, MonthCalendar } from '@/components/Pickers';
 import { Btn, Crumbs, ErrorBox, Pill, Price, Rating, SectionHead, Skeleton, savePct } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useCart } from '@/lib/cart';
-import { useCurrency } from '@/lib/currency';
 import { track } from '@/lib/track';
 import { addDaysIso, cn, fmtDateTime, fmtLocalMinus, img, paxText } from '@/lib/utils';
 import { useAsync, useDebounced, useTitle } from '@/lib/useAsync';
@@ -56,12 +56,23 @@ export function Gallery({ images, alt }: { images: string[]; alt: string }) {
   );
 }
 
-function BookingCard({ a, optionId, onChangeOption }: { a: ActivityDetail; optionId: string; onChangeOption: () => void }) {
+const AREA_KEY = 'ov_pickup_area';
+const readArea = () => {
+  try {
+    return localStorage.getItem(AREA_KEY) ?? '';
+  } catch {
+    return '';
+  }
+};
+
+function BookingCard({ a, optionId, onChangeOption, initialMode }: { a: ActivityDetail; optionId: string; onChangeOption: () => void; initialMode?: GetThere }) {
   const nav = useNavigate();
   const cart = useCart();
-  const { fmt } = useCurrency();
   const option = a.options.find((o) => o.id === optionId) ?? a.options[0];
-  const [transferId, setTransferId] = useState(option?.transfers[0]?.id ?? 'none');
+  const modes = modesAvailable(a.modes);
+  const [mode, setMode] = useState<GetThere>(initialMode && modes.includes(initialMode) ? initialMode : modes[0] ?? 'direct');
+  const areas = a.pickupAreas ?? [];
+  const [areaId, setAreaId] = useState(() => (areas.some((x) => x.id === readArea()) ? readArea() : ''));
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
   const [pax, setPax] = useState<Pax>({ adults: 2, children: 0, infants: 0 });
@@ -69,16 +80,23 @@ function BookingCard({ a, optionId, onChangeOption }: { a: ActivityDetail; optio
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [added, setAdded] = useState(false);
+  const needsArea = mode !== 'direct';
+  const area = areas.find((x) => x.id === areaId);
+  const pickArea = (id: string) => {
+    setAreaId(id);
+    try {
+      localStorage.setItem(AREA_KEY, id);
+    } catch {
+      /* private mode */
+    }
+  };
+  const key = useDebounced(JSON.stringify({ optionId, mode, areaId, date, pax }), 250);
   useEffect(() => {
-    if (!option.transfers.some((t) => t.id === transferId)) setTransferId(option.transfers[0]?.id ?? 'none');
-  }, [option, transferId]);
-  const key = useDebounced(JSON.stringify({ optionId, transferId, date, pax }), 250);
-  useEffect(() => {
-    if (!date) return void setQuote(null);
+    if (!date || (needsArea && !areaId)) return void setQuote(null);
     let alive = true;
     setBusy(true);
     setErr('');
-    api.activityQuote({ activityId: a.id, optionId, transferId, date, ...pax })
+    api.activityQuote({ activityId: a.id, optionId, transferId: mode, areaId: needsArea ? areaId : undefined, date, ...pax })
       .then((q) => alive && setQuote(q), (e: Error) => alive && setErr(e.message))
       .finally(() => alive && setBusy(false));
     return () => {
@@ -89,14 +107,17 @@ function BookingCard({ a, optionId, onChangeOption }: { a: ActivityDetail; optio
   useEffect(() => setTime(''), [date, optionId]);
 
   const needsTime = option.timed && (quote?.slots.length ?? 0) > 0;
-  const ready = !!quote?.available && (!needsTime || !!time);
-  const transfer = option.transfers.find((t) => t.id === transferId);
-  const save = savePct(option.adult, option.wasAdult);
+  const ready = !!quote?.available && (!needsTime || !!time) && (!needsArea || !!areaId);
+  const modeLabel = GET_THERE.find((m) => m.id === mode)?.label ?? '';
+  const headline = a.modes?.[mode] ?? option.adult;
+  const save = mode === 'direct' ? savePct(option.adult, option.wasAdult) : 0;
   const addItem = () => {
     if (!quote) return null;
+    const how = mode === 'direct' ? 'Ticket only' : `${mode === 'sic' ? 'Shared transfer' : `Private ${quote.vehicle ?? 'car'}`}${area ? ` from ${area.name}` : ''}`;
     return cart.add({
-      kind: 'activity', refId: a.id, title: a.name, image: a.image, url: `/things-to-do/${a.citySlug}/${a.slug}`, date, time: time || undefined,
-      optionId: option.id, optionName: option.name, transferId, transferName: transfer?.label, pax, shownPrice: { amount: quote.total, currency: quote.currency },
+      kind: 'activity', refId: a.id, title: a.name, image: a.image, url: `/things-to-do/${a.citySlug}/${a.slug}?transfer=${mode}`, date, time: time || undefined,
+      optionId: option.id, optionName: option.name, transferId: mode, transferName: how, areaId: needsArea ? areaId : undefined, areaName: needsArea ? area?.name : undefined,
+      pax, shownPrice: { amount: quote.total, currency: quote.currency },
     });
   };
 
@@ -106,8 +127,8 @@ function BookingCard({ a, optionId, onChangeOption }: { a: ActivityDetail; optio
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           {save > 0 ? <Pill tone="lime">Save {save}%</Pill> : <span />}
           <div className="text-right">
-            <small className="text-[13px] text-muted">from {option.wasAdult && <Price value={option.wasAdult} className="line-through" />} {option.perVehicle ? 'per vehicle' : 'per adult'}</small>
-            <Price value={option.adult} className="block font-display text-[26px] font-extrabold" />
+            <small className="text-[13px] text-muted">from {mode === 'direct' && option.wasAdult && <Price value={option.wasAdult} className="line-through" />} {mode === 'pvt' ? 'per adult, 2 sharing' : 'per adult'}</small>
+            <Price value={headline} className="block font-display text-[26px] font-extrabold" />
           </div>
         </div>
         {a.options.length > 1 && (
@@ -126,18 +147,26 @@ function BookingCard({ a, optionId, onChangeOption }: { a: ActivityDetail; optio
             {a.ages.infantAllowed && <Counter label="Infants" hint={`Under ${a.ages.infantTo + 1}, free`} value={pax.infants} onChange={(n) => setPax({ ...pax, infants: n })} max={6} />}
           </GuestsField>
         </div>
-        {option.transfers.length > 1 && (
+        {modes.length > 1 ? (
           <div className="flex flex-col gap-1.5">
-            <small className="text-xs text-muted">Getting there</small>
-            <div className="flex flex-wrap gap-2">
-              {option.transfers.map((t) => (
-                <button key={t.id} type="button" onClick={() => setTransferId(t.id)} aria-pressed={t.id === transferId}
-                  className={cn('inline-flex items-center gap-1.5 rounded-[10px] border px-3 py-2 text-[13px] font-semibold', t.id === transferId ? 'border-ink shadow-[inset_0_0_0_1px_var(--color-ink)]' : 'border-line text-ink2')}>
-                  {t.label}<span className="font-medium text-muted">{t.extra.amount ? `+${fmt(t.extra)}${t.per === 'vehicle' ? ' / car' : ' pp'}` : 'incl.'}</span>
-                </button>
-              ))}
-            </div>
+            <small className="text-xs text-muted">How will you get there?</small>
+            <GetThereCapsules value={mode} onChange={(v) => v && setMode(v)} available={modes} size="sm" />
           </div>
+        ) : (
+          <p className="flex items-center gap-2 rounded-xl bg-soft px-3 py-2 text-[13px] font-semibold text-ink2"><Car className="size-4 text-lime-d" />{mode === 'direct' ? 'Ticket only: you reach the venue on your own' : `${modeLabel} included in the price`}</p>
+        )}
+        {needsArea && (
+          <label className="flex flex-col gap-1 rounded-xl border border-line px-3.5 py-2.5">
+            <small className="text-xs text-muted">Pickup area (your hotel or home)</small>
+            <span className="flex items-center gap-2">
+              <MapPin className="size-[18px] shrink-0 text-muted" />
+              <select value={areaId} onChange={(e) => pickArea(e.target.value)} className="w-full border-0 bg-transparent p-0 text-[15px] font-semibold outline-none">
+                <option value="">Choose your area</option>
+                {areas.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+              </select>
+            </span>
+            {!areas.length && <small className="text-xs text-warn">Pickup areas are being updated. Message us on WhatsApp to book with a transfer.</small>}
+          </label>
         )}
         <div className="rounded-xl border border-line p-3">
           <MonthCalendar value={date} onChange={setDate} min={addDaysIso(1)} isClosed={(d) => a.closedWeekdays.includes(new Date(`${d}T00:00:00`).getDay())} />
@@ -158,14 +187,21 @@ function BookingCard({ a, optionId, onChangeOption }: { a: ActivityDetail; optio
             </div>
           </div>
         )}
+        {busy && (
+          <p role="status" className="flex items-center justify-center gap-2 rounded-xl bg-lime-soft px-3 py-2 text-sm font-semibold text-lime-d"><Loader2 className="size-4 animate-spin" />Updating price…</p>
+        )}
         {quote?.available && (
-          <div className={cn('flex flex-col gap-1.5 border-t border-dashed border-line pt-3 text-sm tabular-nums', busy && 'opacity-60')}>
+          <div className={cn('flex flex-col gap-1.5 border-t border-dashed border-line pt-3 text-sm tabular-nums transition', busy && 'opacity-40 blur-[1px]')}>
             {quote.lines.map((l) => <div key={l.label} className="flex justify-between gap-3"><span className="text-muted">{l.label}</span><Price value={{ amount: l.amount, currency: quote.currency }} className="font-semibold" /></div>)}
             <div className="flex justify-between font-display text-lg font-extrabold"><span>Total</span><span>{quote.wasTotal && <Price value={{ amount: quote.wasTotal, currency: quote.currency }} className="mr-2 text-sm font-medium text-muted line-through" />}<Price value={{ amount: quote.total, currency: quote.currency }} /></span></div>
             <small className="text-xs text-muted">Taxes included · charged as {quote.currency} {quote.total.toLocaleString('en')}</small>
           </div>
         )}
-        {!date && <p className="text-center text-sm text-muted">Pick a date to see prices{option.timed ? ' and times' : ''}.</p>}
+        {!date ? (
+          <p className="text-center text-sm text-muted">Pick a date to see prices{option.timed ? ' and times' : ''}.</p>
+        ) : needsArea && !areaId ? (
+          <p className="text-center text-sm text-muted">Choose your pickup area to see the price with transfer.</p>
+        ) : null}
         <Btn variant="dark" block disabled={!ready || busy} onClick={() => { if (addItem()) setAdded(true); }}>Add to cart</Btn>
         <Btn block disabled={!ready || busy} onClick={() => { if (addItem()) nav('/checkout'); }}>Book now</Btn>
         {added && <p className="flex items-center justify-center gap-1.5 text-sm font-semibold text-lime-d"><Check className="size-4" />Added. <Link to="/cart" className="underline">View cart</Link></p>}
@@ -188,6 +224,9 @@ function BookingCard({ a, optionId, onChangeOption }: { a: ActivityDetail; optio
 
 export default function Activity() {
   const { city, slug } = useParams();
+  const [sp] = useSearchParams();
+  const tp = sp.get('transfer');
+  const initialMode = isGetThere(tp) ? tp : undefined;
   const { data: a, error, loading, reload } = useAsync(() => api.activity(slug!), [slug]);
   const bookRef = useRef<HTMLDivElement>(null);
   const optionsRef = useRef<HTMLElement>(null);
@@ -264,7 +303,7 @@ export default function Activity() {
                           <div className="text-right">
                             {o.wasAdult && <Price value={o.wasAdult} className="block text-xs text-muted line-through" />}
                             <Price value={o.adult} className="font-display text-[19px] font-extrabold" />
-                            <small className="block text-xs text-muted">{o.perVehicle ? 'per vehicle' : 'per adult'}</small>
+                            <small className="block text-xs text-muted">{a.modes?.direct ? 'per adult' : 'per adult + transfer'}</small>
                           </div>
                         </button>
                       );
@@ -291,7 +330,7 @@ export default function Activity() {
                   {a.faqs.length > 0 && <Accordion title="Frequently asked questions"><div className="flex flex-col gap-3">{a.faqs.map((f) => <div key={f.q}><b className="block text-ink">{f.q}</b><p>{f.a}</p></div>)}</div></Accordion>}
                 </section>
               </div>
-              <div ref={bookRef} className="scroll-mt-[140px]">{optionId && <BookingCard a={a} optionId={optionId} onChangeOption={() => optionsRef.current?.scrollIntoView({ behavior: 'smooth' })} />}</div>
+              <div ref={bookRef} className="scroll-mt-[140px]">{optionId && <BookingCard a={a} optionId={optionId} initialMode={initialMode} onChangeOption={() => optionsRef.current?.scrollIntoView({ behavior: 'smooth' })} />}</div>
             </div>
             {a.related.length > 0 && (
               <section className="border-t border-line py-10">

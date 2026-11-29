@@ -1,9 +1,15 @@
 // Real activities from Bubble (test or live), turned into the shapes the pages use.
-// Bubble returns simple flat data (ov_activities_list, ov_activity_detail); everything else
+// Bubble returns simple flat data (ov_activities_list, ov_activity_detail, ov_activity_transfers); everything else
 // (destinations, categories, options, quotes) is worked out here so Bubble runs as little as possible.
 // Prices are B2C AED selling prices already worked out in Bubble (cost + 27%, never below Min Selling), VAT included.
+//
+// How ClickUrTrip sells activities (and so this site):
+// - An Activity Rate is the ticket only, priced per person, one rate per Activity Option.
+// - Transfers are separate Transfer Rates linked to the rate ("Tour Transfer Rates"): Sharing (SIC, per person)
+//   and Private (PVT, per car, with the cars it can use). Only linked transfers are offered, for the guest's pickup area.
+// - Tours (Tour Type "Tour") are always sold with a transfer; other types can also be booked as ticket only.
 import type {
-  ActivityCard, ActivityDetail, ActivityOption, ActivityQuote, CountryCode, Destination, PricedItem, CartItem, TransferChoice,
+  ActivityCard, ActivityDetail, ActivityOption, ActivityQuote, CartItem, CountryCode, Destination, GetThere, ModePrices, PickupArea, PricedItem,
 } from '../../shared/types';
 import { callBubble } from './bubble';
 import { cached } from './cache';
@@ -13,13 +19,22 @@ import { DESTINATIONS } from './mock-data';
 type RawRate = {
   id: string; optionId: string; option: string; transfer: string; adult: number; child: number; was: number; private: boolean;
   inclusions: string[]; exclusions: string[]; slots: string[]; cancelDays: number; cancelPolicy: string;
-  validFrom: string; validTo: string; minPax: number; maxPax: number; note: string;
+  validFrom: string; validTo: string; minPax: number; maxPax: number; note: string; bookBefore?: number;
+  transferRates?: string[]; vehicles?: string[];
 };
 type RawActivity = {
   id: string; slug: string; name: string; city: string; countryCode: string; image: string; duration: string; from: number; was: number; tourType: string;
+  sicFrom?: number; pvtFrom?: number;
   description?: string; gallery?: string[]; childAge?: number; infantAge?: number; childAllowed?: boolean; infantAllowed?: boolean;
-  minPax?: number; maxPax?: number; slot?: boolean; operationalFrom?: string; operationalTill?: string; faqs?: { q: string; a: string }[]; rates?: RawRate[];
+  minPax?: number; maxPax?: number; slot?: boolean; operationalFrom?: string; operationalTill?: string; faqs?: { q: string; a: string }[];
+  areaId?: string; cityId?: string; vehiclesAllowed?: string[]; rates?: RawRate[];
 };
+type RawVehicle = { id: string; name: string; pax: number; paxBags: number; bags: number };
+type RawTransfer = {
+  id: string; type: string; pickup: string[]; validFrom: string; validTill: string; active: boolean;
+  adult: number; child: number; unit: number; maxHr: number; sicMin: number; sicMax: number; vehicles: RawVehicle[];
+};
+type RawTransfers = { rates: { rateId: string; transfers: RawTransfer[] }[]; areas: PickupArea[] };
 
 const CUR = 'AED';
 const aed = (amount: number) => ({ amount: Math.round(amount * 100) / 100, currency: CUR });
@@ -28,8 +43,12 @@ export const slugify = (s: string) => s.toLowerCase().normalize('NFKD').replace(
 const img = (u?: string) => (!u ? '' : u.startsWith('//') ? `https:${u}` : u);
 const country = (c: string): CountryCode => (c?.toUpperCase().startsWith('KE') ? 'KE' : 'AE');
 const COUNTRY_NAME: Record<CountryCode, string> = { AE: 'United Arab Emirates', KE: 'Kenya' };
-const clean = (list: string[] = []) => list.map((s) => s.trim().replace(/\.$/, '')).filter(Boolean);
+const clean = (list: string[] = []) => list.map((s) => s.trim().replace(/^[*•-]\s*/, '').replace(/\.$/, '')).filter(Boolean);
 const isVat = (s: string) => /^vat$/i.test(s.trim().replace(/\.$/, ''));
+/** Tours are always sold with a transfer; attractions (and "Ticket + Tour") can be ticket only. */
+const ticketOnlyAllowed = (tourType: string) => tourType.trim().toLowerCase() !== 'tour';
+const isSic = (t: RawTransfer) => /shar/i.test(t.type);
+const isPvt = (t: RawTransfer) => /priv/i.test(t.type);
 
 /** Category from the activity name (ClickUrTrip has no B2C category field yet). */
 function categoryOf(name: string, tourType: string, c: CountryCode): { slug: string; name: string } {
@@ -42,13 +61,25 @@ function categoryOf(name: string, tourType: string, c: CountryCode): { slug: str
   return { slug: 'attractions', name: 'Attractions and tickets' };
 }
 
-const transferId = (label: string) => (/ticket/i.test(label) || !label ? 'none' : /shar/i.test(label) ? 'shared' : 'private');
-const transferLabel = (id: string) => (id === 'none' ? 'Ticket only' : id === 'shared' ? 'Shared transfer' : 'Private car');
+/** "From" prices per way of getting there, from the activity's stored OV prices. */
+function modesOf(a: RawActivity): ModePrices {
+  const m: ModePrices = {};
+  if (ticketOnlyAllowed(a.tourType)) m.direct = aed(a.from);
+  if (a.sicFrom) m.sic = aed(a.from + a.sicFrom);
+  if (a.pvtFrom) {
+    m.pvt = aed(a.from + a.pvtFrom / 2);
+    m.pvtCar = aed(a.pvtFrom);
+  }
+  if (!m.direct && !m.sic && !m.pvt) m.direct = aed(a.from); // a tour without linked transfers: sell what Bubble has
+  return m;
+}
 
 function card(a: RawActivity): ActivityCard {
   const c = country(a.countryCode);
   const cat = categoryOf(a.name, a.tourType, c);
   const rates = a.rates ?? [];
+  const modes = modesOf(a);
+  const lowest = [modes.direct, modes.sic, modes.pvt].filter(Boolean).sort((x, y) => x!.amount - y!.amount)[0] ?? aed(a.from);
   return {
     id: a.id,
     slug: a.slug || slugify(a.name),
@@ -60,11 +91,12 @@ function card(a: RawActivity): ActivityCard {
     category: cat.name,
     categorySlug: cat.slug,
     duration: a.duration || '',
-    fromPrice: aed(a.from),
-    wasPrice: a.was > a.from ? aed(a.was) : undefined,
+    fromPrice: lowest,
+    wasPrice: a.was > a.from && modes.direct ? aed(a.was) : undefined,
     instant: true,
     freeCancellation: rates.length ? rates.some((r) => /^refund/i.test(r.cancelPolicy)) : false,
-    hotelPickup: rates.length ? rates.some((r) => transferId(r.transfer) !== 'none') : /transfer|pick/i.test(a.tourType),
+    hotelPickup: !!(modes.sic || modes.pvt),
+    modes,
   };
 }
 
@@ -80,6 +112,12 @@ const rawDetail = (env: Env, id: string) =>
   cached('bubble_activity', { id }, async () => {
     const r = await callBubble<{ activities?: RawActivity[] }>(env, 'ov_activity_detail', { activity: id });
     return r?.activities?.[0] ?? null;
+  });
+
+const rawTransfers = (env: Env, id: string) =>
+  cached('bubble_activity_transfers', { id }, async () => {
+    const r = await callBubble<RawTransfers>(env, 'ov_activity_transfers', { activity: id });
+    return { rates: r?.rates ?? [], areas: r?.areas ?? [] };
   });
 
 export async function liveActivities(env: Env, p: { city?: string; category?: string; country?: string }): Promise<ActivityCard[]> {
@@ -116,10 +154,11 @@ export async function liveActivity(env: Env, slug: string): Promise<ActivityDeta
   if (!hit) return null;
   const a = await rawDetail(env, hit.id);
   if (!a?.id) return null;
-  const base = card({ ...a, slug: hit.slug || slugify(hit.name) });
+  const base = card({ ...a, slug: hit.slug || slugify(hit.name), sicFrom: hit.sicFrom, pvtFrom: hit.pvtFrom });
   const rates = (a.rates ?? []).filter((r) => r.adult > 0);
+  const transfers = base.modes?.sic || base.modes?.pvt ? await rawTransfers(env, a.id) : { rates: [], areas: [] };
 
-  // One option per ClickUrTrip "Activity Option"; each rate of that option is one way to get there.
+  // One option per ClickUrTrip "Activity Option" (the ticket); the way of getting there is chosen separately.
   const groups = new Map<string, RawRate[]>();
   for (const r of rates) {
     const key = r.optionId || r.id;
@@ -127,29 +166,19 @@ export async function liveActivity(env: Env, slug: string): Promise<ActivityDeta
   }
   const options: ActivityOption[] = [...groups.entries()].map(([id, rs]) => {
     const cheapest = rs.reduce((m, r) => (r.adult < m.adult ? r : m), rs[0]);
-    const onlyOne = new Set(rs.map((r) => transferId(r.transfer))).size === 1;
-    const transfers: TransferChoice[] = rs
-      .map((r) => {
-        const tid = transferId(r.transfer);
-        const label = onlyOne && tid !== 'none' ? `${transferLabel(tid)} included` : transferLabel(tid);
-        return { id: tid, label, extra: aed(Math.max(0, r.adult - cheapest.adult)), per: 'person' as const };
-      })
-      .filter((t, i, all) => all.findIndex((x) => x.id === t.id) === i)
-      .sort((x, y) => x.extra.amount - y.extra.amount);
-    const features = clean(cheapest.inclusions).filter((s) => !isVat(s)).slice(0, 4);
     return {
       id,
       name: cheapest.option || base.name,
-      features,
+      features: clean(cheapest.inclusions).filter((s) => !isVat(s)).slice(0, 4),
       adult: aed(cheapest.adult),
       child: aed(cheapest.child || cheapest.adult),
       wasAdult: cheapest.was > cheapest.adult ? aed(cheapest.was) : undefined,
-      transfers,
+      transfers: [],
       timed: rs.some((r) => r.slots?.length),
     };
   }).sort((x, y) => x.adult.amount - y.adult.amount);
 
-  const first = rates.find((r) => groups.get(r.optionId || r.id)) ?? rates[0];
+  const first = rates[0];
   const refundable = rates.some((r) => /^refund/i.test(r.cancelPolicy));
   const cancelHours = Math.max(1, ...rates.filter((r) => /^refund/i.test(r.cancelPolicy)).map((r) => r.cancelDays || 1)) * 24;
   const allSlots = [...new Set(rates.flatMap((r) => r.slots ?? []))].sort();
@@ -181,6 +210,7 @@ export async function liveActivity(env: Env, slug: string): Promise<ActivityDeta
     faqs: (a.faqs ?? []).filter((f) => f.q && f.a),
     related,
     freeCancellation: refundable,
+    pickupAreas: [...transfers.areas].filter((x) => x.id && x.name).sort((x, y) => x.name.localeCompare(y.name)),
   };
 }
 
@@ -189,36 +219,83 @@ export async function liveActivity(env: Env, slug: string): Promise<ActivityDeta
 /** Bubble saves dates at midnight India time (staff are in India): read them as calendar dates in that time. */
 const dayOf = (iso?: string) => (iso ? new Date(Date.parse(iso) + 5.5 * 3600_000).toISOString().slice(0, 10) : '');
 const today = (c: CountryCode) => new Date(Date.now() + (c === 'KE' ? 3 : 4) * 3600_000).toISOString().slice(0, 10);
+const validOn = (from: string, till: string, date: string) => (!from || dayOf(from) <= date) && (!till || dayOf(till) >= date);
 
-export async function liveActivityQuote(env: Env, p: { activityId: string; optionId: string; transferId: string; date: string; adults: number; children: number; infants: number }): Promise<ActivityQuote | null> {
+export const toMode = (id?: string): GetThere => (id === 'sic' || id === 'shared' ? 'sic' : id === 'pvt' || id === 'private' ? 'pvt' : 'direct');
+export const MODE_LABEL: Record<GetThere, string> = { direct: 'Ticket only', sic: 'Shared transfer', pvt: 'Private transfer' };
+
+type QuoteIn = { activityId: string; optionId: string; transferId: string; areaId?: string; date: string; adults: number; children: number; infants: number };
+
+export async function liveActivityQuote(env: Env, p: QuoteIn): Promise<ActivityQuote | null> {
   const list = await rawActivities(env);
   const hit = list.find((a) => a.id === p.activityId);
   if (!hit) return null;
   const a = await rawDetail(env, hit.id);
   if (!a) return null;
   const c = country(a.countryCode);
-  const rates = (a.rates ?? []).filter((r) => r.adult > 0 && (r.optionId || r.id) === p.optionId);
-  const tid = p.transferId || 'none';
+  const modes = modesOf({ ...a, sicFrom: hit.sicFrom, pvtFrom: hit.pvtFrom });
+  const mode = toMode(p.transferId);
   const date = p.date || today(c);
-  const base: ActivityQuote = { activityId: a.id, optionId: p.optionId, transferId: tid, date, available: true, slots: [], currency: CUR, lines: [], total: 0, country: c };
-  const forDate = rates.filter((r) => (!r.validFrom || dayOf(r.validFrom) <= date) && (!r.validTo || dayOf(r.validTo) >= date));
-  const rate = forDate.find((r) => transferId(r.transfer) === tid) ?? forDate.sort((x, y) => x.adult - y.adult)[0];
-  if (date <= today(c)) return { ...base, available: false, note: 'Please choose a date from tomorrow.' };
-  if (a.operationalTill && dayOf(a.operationalTill) < date) return { ...base, available: false, note: 'Not running on this date. Please pick an earlier date.' };
-  if (!rate) return { ...base, available: false, note: rates.length ? 'Not available on this date. Please pick another day.' : 'This option is not available any more.' };
+  const base: ActivityQuote = { activityId: a.id, optionId: p.optionId, transferId: mode, date, available: true, slots: [], currency: CUR, lines: [], total: 0, country: c };
+  const no = (note: string): ActivityQuote => ({ ...base, available: false, note });
+
+  if (!modes[mode]) return no(mode === 'direct' ? 'This tour includes a transfer. Please choose shared or private.' : `${MODE_LABEL[mode]} is not offered for this experience.`);
+  const rates = (a.rates ?? []).filter((r) => r.adult > 0 && (r.optionId || r.id) === p.optionId);
+  const rate = rates.filter((r) => validOn(r.validFrom, r.validTo, date)).sort((x, y) => x.adult - y.adult)[0];
+  if (date <= today(c)) return no('Please choose a date from tomorrow.');
+  if (rate?.bookBefore && rate.bookBefore > 1) {
+    const earliest = new Date(Date.parse(`${today(c)}T00:00:00Z`) + rate.bookBefore * 86400_000).toISOString().slice(0, 10);
+    if (date < earliest) return no(`Please book at least ${rate.bookBefore} days ahead for this option.`);
+  }
+  if (a.operationalTill && dayOf(a.operationalTill) < date) return no('Not running on this date. Please pick an earlier date.');
+  if (!rate) return no(rates.length ? 'Not available on this date. Please pick another day.' : 'This option is not available any more.');
   const adults = Math.max(0, p.adults);
   const children = a.childAllowed === false ? 0 : Math.max(0, p.children);
   const pax = adults + children;
-  if (adults < 1) return { ...base, available: false, note: 'At least one adult is needed.' };
+  if (adults < 1) return no('At least one adult is needed.');
   const minPax = Math.max(1, rate.minPax || 0, a.minPax || 0);
-  if (pax < minPax) return { ...base, available: false, note: `This option needs at least ${minPax} guests.` };
+  if (pax < minPax) return no(`This option needs at least ${minPax} guests.`);
   const maxPax = rate.maxPax || a.maxPax || 0;
-  if (maxPax && pax > maxPax) return { ...base, available: false, note: `This option takes at most ${maxPax} guests per booking. Message us on WhatsApp for groups.` };
+  if (maxPax && pax > maxPax) return no(`This option takes at most ${maxPax} guests per booking. Message us on WhatsApp for groups.`);
 
-  const lines = [{ label: `Adult × ${adults}`, amount: r2(rate.adult * adults) }];
-  if (children) lines.push({ label: `Child × ${children}`, amount: r2((rate.child || rate.adult) * children) });
+  const lines = [{ label: `Ticket · adult × ${adults}`, amount: r2(rate.adult * adults) }];
+  if (children) lines.push({ label: `Ticket · child × ${children}`, amount: r2((rate.child || rate.adult) * children) });
+  let was = rate.was > rate.adult ? r2(rate.was * adults + (rate.child || rate.adult) * children) : 0;
+  let vehicle: string | undefined;
+
+  if (mode !== 'direct') {
+    if (!p.areaId) return no('Choose your pickup area to see the price.');
+    const linked = new Set(rate.transferRates ?? []);
+    const all = (await rawTransfers(env, a.id)).rates.find((x) => x.rateId === rate.id)?.transfers ?? [];
+    const usable = all.filter((t) => t.active && (!linked.size || linked.has(t.id)) && t.pickup.includes(p.areaId!) && validOn(t.validFrom, t.validTill, date));
+    if (mode === 'sic') {
+      const sic = usable.filter((t) => isSic(t) && t.adult > 0 && (!t.sicMax || pax <= t.sicMax)).sort((x, y) => x.adult - y.adult)[0];
+      if (!sic) return no('Shared pickup is not available from this area on this date. Try a private transfer or message us on WhatsApp.');
+      if (sic.sicMin && pax < sic.sicMin) return no(`Shared pickup needs at least ${sic.sicMin} guests. Try a private transfer.`);
+      const add = r2(sic.adult * adults + (sic.child || sic.adult) * children);
+      lines.push({ label: `Shared pickup × ${pax} guest${pax > 1 ? 's' : ''}`, amount: add });
+      if (was) was = r2(was + add);
+    } else {
+      const allowed = new Set(a.vehiclesAllowed ?? []);
+      let best: { price: number; cars: number; name: string } | null = null;
+      for (const t of usable.filter((x) => isPvt(x) && x.unit > 0)) {
+        const cars = t.vehicles.filter((v) => (!allowed.size || allowed.has(v.id)) && (v.pax || v.paxBags) > 0);
+        if (!cars.length) continue;
+        const seats = (v: RawVehicle) => v.pax || v.paxBags;
+        const fit = cars.filter((v) => seats(v) >= pax).sort((x, y) => seats(x) - seats(y))[0];
+        const pick = fit ?? cars.sort((x, y) => seats(y) - seats(x))[0];
+        const n = fit ? 1 : Math.ceil(pax / seats(pick));
+        const price = r2(t.unit * n);
+        if (!best || price < best.price) best = { price, cars: n, name: pick.name };
+      }
+      if (!best) return no('Private transfer is not available from this area on this date. Message us on WhatsApp and we will arrange it.');
+      vehicle = best.name;
+      lines.push({ label: `Private ${best.name}${best.cars > 1 ? ` × ${best.cars}` : ''}`, amount: best.price });
+      if (was) was = r2(was + best.price);
+    }
+  }
+
   const total = r2(lines.reduce((s, l) => s + l.amount, 0));
-  const was = rate.was > rate.adult ? r2(rate.was * adults + (rate.child || rate.adult) * children) : 0;
   const slots = (rate.slots ?? []).map((time) => ({ time }));
   const refundable = /^refund/i.test(rate.cancelPolicy);
   const hours = Math.max(1, rate.cancelDays || 1) * 24;
@@ -226,11 +303,11 @@ export async function liveActivityQuote(env: Env, p: { activityId: string; optio
   const start = slots[0]?.time ?? '09:00';
   return {
     ...base,
-    transferId: transferId(rate.transfer),
     slots,
     lines,
     total,
     wasTotal: was > total ? was : undefined,
+    vehicle,
     freeCancelUntil: refundable ? new Date(Date.parse(`${date}T${start}:00${offset}`) - hours * 3600_000).toISOString() : undefined,
     freeCancelHours: refundable ? hours : undefined,
   };
@@ -239,11 +316,11 @@ export async function liveActivityQuote(env: Env, p: { activityId: string; optio
 /** Prices one activity cart line with the live quote (used by cart_price and booking_create while those run on the site). */
 export async function livePriceActivity(env: Env, i: CartItem): Promise<PricedItem> {
   const needs: PricedItem['needs'] = [];
-  const q = await liveActivityQuote(env, { activityId: i.refId, optionId: i.optionId ?? '', transferId: i.transferId ?? 'none', date: i.date, ...i.pax });
+  const q = await liveActivityQuote(env, { activityId: i.refId, optionId: i.optionId ?? '', transferId: i.transferId ?? 'direct', areaId: i.areaId, date: i.date, ...i.pax });
   if (!q) return { key: i.key, error: 'This tour is no longer available.', needs };
   if (!q.available) return { key: i.key, error: q.note ?? 'Not available on this date.', needs };
   if (q.slots.length && i.time && !q.slots.some((s) => s.time === i.time)) return { key: i.key, error: `${i.time} is not available any more. Please pick another time.`, needs };
-  if (q.transferId !== 'none') needs.push('pickup');
+  if (q.transferId !== 'direct') needs.push('pickup');
   return { key: i.key, price: { amount: q.total, currency: q.currency }, needs };
 }
 

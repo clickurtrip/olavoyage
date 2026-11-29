@@ -1,13 +1,18 @@
 import { Link } from 'react-router-dom';
 import { BedDouble, Zap, Car, ChevronRight, Clock, Heart, Plane, Ticket, Utensils } from 'lucide-react';
-import type { ActivityCard as A, PackageCard as P, TransferRoute } from '@shared/types';
+import type { ActivityCard as A, GetThere, PackageCard as P, TransferRoute } from '@shared/types';
 import { cn, img, minutesText } from '@/lib/utils';
 import { FromPrice, Pill, Price, savePct } from './ui';
 
-export function ActivityCard({ a, className }: { a: A; className?: string }) {
-  const save = savePct(a.fromPrice, a.wasPrice);
+/** `mode` shows the price for that way of getting there and opens the page with it pre-selected. */
+export function ActivityCard({ a, className, mode }: { a: A; className?: string; mode?: GetThere }) {
+  const price = (mode && a.modes?.[mode]) || a.fromPrice;
+  const was = !mode || mode === 'direct' ? a.wasPrice : undefined;
+  const save = savePct(price, was);
+  const unit = mode === 'pvt' ? 'adult, 2 sharing a car' : 'adult';
+  const tag = mode === 'sic' ? 'Shared pickup included' : mode === 'pvt' ? 'Private car' : mode === 'direct' ? 'Ticket only' : '';
   return (
-    <Link to={`/things-to-do/${a.citySlug}/${a.slug}`} className={cn('group flex min-w-0 flex-col gap-2.5', className)}>
+    <Link to={`/things-to-do/${a.citySlug}/${a.slug}${mode ? `?transfer=${mode}` : ''}`} className={cn('group flex min-w-0 flex-col gap-2.5', className)}>
       <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-soft2">
         <img src={img(a.image)} alt={a.name} loading="lazy" className="size-full object-cover transition duration-500 group-hover:scale-[1.04]" />
         <span className="absolute top-2.5 right-2.5 grid size-[34px] place-items-center rounded-full bg-white/90 text-ink2" aria-hidden>
@@ -24,14 +29,16 @@ export function ActivityCard({ a, className }: { a: A; className?: string }) {
       </div>
       <div className="flex flex-wrap items-center gap-2.5 text-[13px] text-muted">
         <span className="inline-flex items-center gap-1"><Clock className="size-[15px]" />{a.duration}</span>
-        {a.hotelPickup ? (
-          <span className="inline-flex items-center gap-1"><Car className="size-[15px]" />Hotel pickup</span>
+        {tag ? (
+          <span className="inline-flex items-center gap-1"><Car className="size-[15px]" />{tag}</span>
+        ) : a.hotelPickup ? (
+          <span className="inline-flex items-center gap-1"><Car className="size-[15px]" />Pickup available</span>
         ) : a.instant ? (
           <span className="inline-flex items-center gap-1"><Zap className="size-[15px]" />Instant</span>
         ) : null}
       </div>
       <h3 className="text-[16.5px] leading-snug font-bold">{a.name}</h3>
-      <FromPrice price={a.fromPrice} was={a.wasPrice} />
+      <FromPrice price={price} was={was} unit={unit} />
     </Link>
   );
 }

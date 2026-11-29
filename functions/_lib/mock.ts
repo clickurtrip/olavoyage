@@ -1,7 +1,7 @@
 // Sample answers for every /api endpoint, used until the Bubble ov_* workflows exist.
 // The logic mirrors what Bubble will do (see docs/bubble-endpoints.md) so the pages behave the same.
 import type {
-  ActivityCard, ActivityDetail, ActivityQuote, Booking, BookingItem, CartItem, CartPrice, GuestDetails, PackageCard,
+  ActivityCard, ActivityDetail, ActivityQuote, ModePrices, Booking, BookingItem, CartItem, CartPrice, GuestDetails, PackageCard,
   PackageDetail, PackageQuote, Place, PricedItem, Rates, Rooms, Slot, TransferResult, TransferRoute, TransferSearch, User,
 } from '../../shared/types';
 import { ACTIVITIES, CATEGORIES, COUPONS, DESTINATIONS, MOCK_RATES, PACKAGES, PLACES, ROUTE_SLUGS, VEHICLES, ZONE_RATES } from './mock-data';
@@ -10,9 +10,28 @@ const CUR = 'AED';
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const vatOf = (gross: number) => r2(gross - gross / 1.05);
 
+/** Sample "from" prices per way of getting there, from each option's transfer choices. */
+function modesOf(a: ActivityDetail): ModePrices {
+  const m: ModePrices = {};
+  const min = (f: (o: ActivityDetail['options'][number]) => number | null) => {
+    const v = a.options.map(f).filter((x): x is number => x != null);
+    return v.length ? aed(Math.min(...v)) : undefined;
+  };
+  m.direct = min((o) => (o.transfers.some((t) => t.id === 'none') ? o.adult.amount : null));
+  m.sic = min((o) => { const t = o.transfers.find((x) => x.id === 'shared'); return t ? o.adult.amount + t.extra.amount : null; });
+  m.pvt = min((o) => { const t = o.transfers.find((x) => x.id === 'private'); return t ? o.adult.amount + t.extra.amount / 2 : null; });
+  m.pvtCar = min((o) => o.transfers.find((x) => x.id === 'private')?.extra.amount ?? null);
+  return m;
+}
+const aed = (amount: number) => ({ amount: r2(amount), currency: CUR });
+const SAMPLE_AREAS = [
+  { id: 'ar_marina', name: 'Dubai Marina' }, { id: 'ar_downtown', name: 'Downtown Dubai' }, { id: 'ar_deira', name: 'Deira' },
+  { id: 'ar_bur', name: 'Bur Dubai' }, { id: 'ar_jbr', name: 'JBR' }, { id: 'ar_palm', name: 'Palm Jumeirah' }, { id: 'ar_barsha', name: 'Al Barsha' },
+];
+
 export function toCard(a: ActivityDetail): ActivityCard {
   const { id, slug, citySlug, cityName, country, name, image, category, categorySlug, duration, rating, reviews, fromPrice, wasPrice, instant, freeCancellation, hotelPickup, badge, popular } = a;
-  return { id, slug, citySlug, cityName, country, name, image, category, categorySlug, duration, rating, reviews, fromPrice, wasPrice, instant, freeCancellation, hotelPickup, badge, popular };
+  return { id, slug, citySlug, cityName, country, name, image, category, categorySlug, duration, rating, reviews, fromPrice, wasPrice, instant, freeCancellation, hotelPickup, badge, popular, modes: modesOf(a) };
 }
 export function toPackageCard(p: PackageDetail): PackageCard {
   const { id, slug, title, image, country, nights, days, cities, includes, fromPrice, wasPrice, badge, rating, reviews } = p;
@@ -34,7 +53,7 @@ export function activity(slug: string): ActivityDetail | null {
   const a = ACTIVITIES.find((x) => x.slug === slug);
   if (!a) return null;
   const related = ACTIVITIES.filter((x) => x.id !== a.id && x.citySlug === a.citySlug).slice(0, 4).map(toCard);
-  return { ...a, related };
+  return { ...a, related, modes: modesOf(a), pickupAreas: a.country === 'AE' ? SAMPLE_AREAS : [] };
 }
 
 const today = () => new Date(Date.now() + 4 * 3600_000).toISOString().slice(0, 10); // Dubai time
@@ -58,13 +77,17 @@ export function activityQuote(p: Record<string, unknown>): ActivityQuote | null 
   const a = ACTIVITIES.find((x) => x.id === p.activityId);
   if (!a) return null;
   const o = a.options.find((x) => x.id === p.optionId) ?? a.options[0];
-  const t = o.transfers.find((x) => x.id === p.transferId) ?? o.transfers[0];
+  const mode = String(p.transferId || 'direct');
+  const want = mode === 'sic' || mode === 'shared' ? 'shared' : mode === 'pvt' || mode === 'private' ? 'private' : 'none';
+  const t = o.transfers.find((x) => x.id === want);
+  if (!t) return { activityId: a.id, optionId: o.id, transferId: mode, date: String(p.date || ''), available: false, note: 'This way of getting there is not offered for this option.', slots: [], currency: CUR, lines: [], total: 0 };
+  if (want !== 'none' && !p.areaId) return { activityId: a.id, optionId: o.id, transferId: mode, date: String(p.date || ''), available: false, note: 'Choose your pickup area to see the price.', slots: [], currency: CUR, lines: [], total: 0 };
   const date = String(p.date || today());
   const adults = Math.max(0, Number(p.adults) || 0);
   const children = Math.max(0, Number(p.children) || 0);
   const infants = Math.max(0, Number(p.infants) || 0);
   const pax = adults + children;
-  const base: ActivityQuote = { activityId: a.id, optionId: o.id, transferId: t.id, date, available: true, slots: [], currency: CUR, lines: [], total: 0 };
+  const base: ActivityQuote = { activityId: a.id, optionId: o.id, transferId: want === 'none' ? 'direct' : want === 'shared' ? 'sic' : 'pvt', date, available: true, slots: [], currency: CUR, lines: [], total: 0 };
   if (date <= today()) return { ...base, available: false, note: 'Please choose a date from tomorrow.' };
   if (a.closedWeekdays.includes(weekday(date))) return { ...base, available: false, note: `Closed on ${['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'][weekday(date)]}. Please pick another day.` };
   if (adults < 1) return { ...base, available: false, note: 'At least one adult is needed.' };
@@ -203,12 +226,11 @@ export function packageQuote(p: Record<string, unknown>): PackageQuote | null {
 function priceItem(i: CartItem): PricedItem {
   const needs: PricedItem['needs'] = [];
   if (i.kind === 'activity') {
-    const q = activityQuote({ activityId: i.refId, optionId: i.optionId, transferId: i.transferId, date: i.date, ...i.pax });
+    const q = activityQuote({ activityId: i.refId, optionId: i.optionId, transferId: i.transferId, areaId: i.areaId, date: i.date, ...i.pax });
     if (!q) return { key: i.key, error: 'This tour is no longer available.', needs };
     if (!q.available) return { key: i.key, error: q.note ?? 'Not available on this date.', needs };
     if (q.slots.length && i.time && q.slots.find((s) => s.time === i.time)?.soldOut) return { key: i.key, error: `${i.time} is sold out. Please pick another time.`, needs };
-    const a = ACTIVITIES.find((x) => x.id === i.refId)!;
-    if (a.hotelPickup || (i.transferId && i.transferId !== 'none')) needs.push('pickup');
+    if (i.transferId && i.transferId !== 'none' && i.transferId !== 'direct') needs.push('pickup');
     return { key: i.key, price: { amount: q.total, currency: q.currency }, needs };
   }
   if (i.kind === 'transfer') {
@@ -290,7 +312,7 @@ export function bookingCreate(uid: string, email: string, items: CartItem[], gue
     image: i.image,
     date: i.date,
     time: i.time,
-    summary: [i.optionName ?? (i.kind === 'transfer' ? i.title : ''), paxText(i)].filter(Boolean).join(' · '),
+    summary: [i.optionName ?? (i.kind === 'transfer' ? i.title : ''), i.kind === 'activity' ? i.transferName : '', paxText(i)].filter(Boolean).join(' · '),
     status: 'confirmed',
     price: price.items[n].price!,
     country: countries?.get(i.key) ?? (i.kind === 'activity' ? ACTIVITIES.find((a) => a.id === i.refId)?.country : i.kind === 'transfer' ? PLACES.find((p) => p.id === i.fromId)?.country : PACKAGES.find((p) => p.id === i.refId)?.country),

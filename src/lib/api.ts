@@ -36,7 +36,7 @@ export const api = {
   categories: () => call<Category[]>('categories'),
   activities: (p: { city?: string; category?: string; country?: string } = {}) => call<ActivityCard[]>('activities', p, 'GET'),
   activity: (slug: string) => call<ActivityDetail>('activity', { slug }, 'GET'),
-  activityQuote: (p: { activityId: string; optionId: string; transferId: string; date: string; adults: number; children: number; infants: number }) =>
+  activityQuote: (p: { activityId: string; optionId: string; transferId: string; areaId?: string; date: string; adults: number; children: number; infants: number }) =>
     call<ActivityQuote>('activity_quote', p),
   places: () => call<Place[]>('transfer_places'),
   routes: () => call<TransferRoute[]>('transfer_routes'),

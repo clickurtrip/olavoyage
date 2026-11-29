@@ -133,7 +133,7 @@ const PUBLIC_CACHED: Record<string, Handler> = {
 const PUBLIC: Record<string, Handler> = {
   activity_quote: async ({ env, params }) => {
     const p = {
-      activityId: str(params.activityId), optionId: str(params.optionId), transferId: str(params.transferId), date: str(params.date),
+      activityId: str(params.activityId), optionId: str(params.optionId), transferId: str(params.transferId), areaId: str(params.areaId), date: str(params.date),
       adults: num(params.adults, 1), children: num(params.children), infants: num(params.infants),
     };
     const q = activitiesLive(env) ? await liveActivityQuote(env, p) : mock.activityQuote(p);

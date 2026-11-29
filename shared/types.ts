@@ -21,6 +21,23 @@ export type Destination = {
 
 export type Category = { slug: string; name: string };
 
+/** How the guest gets to the activity: on their own, shared pickup (SIC) or a private car (PVT). */
+export type GetThere = 'direct' | 'sic' | 'pvt';
+
+/** "From" prices per way of getting there (only the ways this activity offers). */
+export type ModePrices = {
+  /** Ticket only, per adult. */
+  direct?: Money;
+  /** Ticket + shared pickup, per adult. */
+  sic?: Money;
+  /** Ticket + private car, per adult when 2 adults share one car. */
+  pvt?: Money;
+  /** Cheapest private car on its own. */
+  pvtCar?: Money;
+};
+
+export type PickupArea = { id: string; name: string };
+
 /** One card in a listing. */
 export type ActivityCard = {
   id: string;
@@ -45,6 +62,8 @@ export type ActivityCard = {
   /** Short label on the photo: "Likely to sell out", "New". */
   badge?: string;
   popular?: boolean;
+  /** Ways of getting there with their "from" prices. */
+  modes?: ModePrices;
 };
 
 /** How the guest gets there: ticket only, shared transfer or private car (ClickUrTrip "Transfer Type"). */
@@ -101,6 +120,8 @@ export type ActivityDetail = ActivityCard & {
   maxPax?: number;
   faqs: Faq[];
   related: ActivityCard[];
+  /** Pickup areas offered for shared and private transfers. */
+  pickupAreas?: PickupArea[];
 };
 
 export type Pax = { adults: number; children: number; infants: number };
@@ -129,6 +150,8 @@ export type ActivityQuote = {
   freeCancelHours?: number;
   /** Where the tour happens: times are shown in its local time (Dubai or Kenya). */
   country?: CountryCode;
+  /** The car chosen for a private transfer, e.g. "7 Seater Van". */
+  vehicle?: string;
 };
 
 // ---------- Transfers ----------
@@ -286,8 +309,12 @@ export type CartItem = {
   /** Activity: option + transfer choice. */
   optionId?: string;
   optionName?: string;
+  /** Way of getting there: direct / sic / pvt. */
   transferId?: string;
   transferName?: string;
+  /** Pickup area for shared or private transfers. */
+  areaId?: string;
+  areaName?: string;
   pax: Pax;
   /** Transfer: places and luggage. */
   fromId?: string;

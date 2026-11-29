@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Search, X } from 'lucide-react';
 import { ActivityCard } from '@/components/Cards';
+import { GetThereCapsules, isGetThere } from '@/components/GetThere';
 import { Layout } from '@/components/Layout';
 import { Crumbs, ErrorBox, Skeleton } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -27,6 +28,8 @@ export default function ThingsToDo() {
   const q = sp.get('q') ?? '';
   const cat = sp.get('category') ?? '';
   const deals = sp.get('deals') === '1';
+  const tp = sp.get('transfer');
+  const mode = isGetThere(tp) ? tp : undefined;
   const sort = (sp.get('sort') ?? 'popular') as (typeof SORTS)[number][0];
   const set = (k: string, v: string) => {
     const n = new URLSearchParams(sp);
@@ -37,6 +40,7 @@ export default function ThingsToDo() {
 
   const shown = useMemo(() => {
     let l = list.data ?? [];
+    if (mode) l = l.filter((a) => !!a.modes?.[mode]);
     if (cat) l = l.filter((a) => a.categorySlug === cat);
     if (deals) l = l.filter((a) => a.wasPrice && a.wasPrice.amount > a.fromPrice.amount);
     if (q) {
@@ -44,11 +48,12 @@ export default function ThingsToDo() {
       l = l.filter((a) => words.every((w) => `${a.name} ${a.category} ${a.cityName}`.toLowerCase().includes(w)));
     }
     const s = [...l];
-    if (sort === 'price') s.sort((a, b) => a.fromPrice.amount - b.fromPrice.amount);
+    const priceOf = (a: (typeof s)[number]) => ((mode && a.modes?.[mode]) || a.fromPrice).amount;
+    if (sort === 'price') s.sort((a, b) => priceOf(a) - priceOf(b));
     else if (sort === 'rating') s.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
     else s.sort((a, b) => Number(!!b.popular) - Number(!!a.popular) || (b.reviews ?? 0) - (a.reviews ?? 0));
     return s;
-  }, [list.data, cat, deals, q, sort]);
+  }, [list.data, cat, deals, q, sort, mode]);
   const usedCats = new Set((list.data ?? []).map((a) => a.categorySlug));
 
   if (city && dests.data && !dest) return <NotFound />;
@@ -81,6 +86,11 @@ export default function ThingsToDo() {
           </div>
         )}
 
+        <div className="mt-5 flex flex-col gap-2 rounded-2xl bg-soft p-3 sm:flex-row sm:items-center sm:gap-4 sm:p-4">
+          <b className="shrink-0 text-sm">How will you get there?</b>
+          <GetThereCapsules value={mode ?? ''} onChange={(v) => set('transfer', v)} allowNone />
+        </div>
+
         <div className="sticky top-[64px] z-20 -mx-4 mt-5 flex flex-wrap items-center gap-3 border-b border-line bg-white/95 px-4 py-3 backdrop-blur md:top-[118px]">
           <label className="flex h-10 min-w-[220px] flex-1 items-center gap-2 rounded-full border border-line bg-soft px-4 text-sm sm:max-w-[320px]">
             <Search className="size-4 text-muted" />
@@ -109,8 +119,8 @@ export default function ThingsToDo() {
             <div className="grid grid-cols-1 gap-[22px] sm:grid-cols-2 lg:grid-cols-4">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="aspect-[4/3]" />)}</div>
           ) : shown.length ? (
             <>
-              <p className="mb-4 text-sm text-muted">{shown.length} experience{shown.length === 1 ? '' : 's'}</p>
-              <div className="grid grid-cols-1 gap-x-[22px] gap-y-8 sm:grid-cols-2 lg:grid-cols-4">{shown.map((a) => <ActivityCard key={a.id} a={a} />)}</div>
+              <p className="mb-4 text-sm text-muted">{shown.length} experience{shown.length === 1 ? '' : 's'}{mode === 'sic' ? ' with shared pickup' : mode === 'pvt' ? ' with a private car' : mode === 'direct' ? ' you can reach on your own' : ''}{mode === 'pvt' ? '. Prices per adult when 2 share a car; the exact car price shows on the next page.' : ''}</p>
+              <div className="grid grid-cols-1 gap-x-[22px] gap-y-8 sm:grid-cols-2 lg:grid-cols-4">{shown.map((a) => <ActivityCard key={a.id} a={a} mode={mode} />)}</div>
             </>
           ) : (
             <div className="rounded-2xl bg-soft p-10 text-center">
