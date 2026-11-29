@@ -129,3 +129,16 @@ Asks Nomod for the checkout status. If paid (first time only): file paid, Query 
 
 - **Cache purge** when a rate, activity or package changes: `POST https://olavoyage.ae/api/cache_purge` with `Authorization: Bearer <CACHE_PURGE_SECRET>`.
 - **Nomod webhook** (set in Nomod's dashboard): `https://olavoyage.ae/api/nomod_webhook?key=<NOMOD_WEBHOOK_KEY>`. The Worker only reads the booking reference and calls `ov_payment_verify`.
+
+### `ov_pickup_locations` ✅ built (test, 29 Nov)
+**In:** nothing. **Out:** `{ locations: [{ id, name, type, areaId, areaName, lat, lng }] }`: every active, not-deleted ClickUrTrip **Location** (hotels, attractions, malls, airports…) that has an Area and a map pin (807 on test). Cached at the edge for a day, so it costs one Bubble call per day.
+
+**How the site uses it (checkout pickup picker, `src/components/PickupPicker.tsx`):**
+- For activities with a shared or private transfer, the guest must **pick** a place; free text isn't accepted.
+- Our list first: type-ahead over ClickUrTrip's saved places, the chosen area's hotels first.
+- "Not listed? Search Google Maps": `/api/place_search` + `/api/place_resolve` (logged-in only, key on the server). The pin is matched to an area by the 5 nearest saved places (none within 6 km = "couldn't match").
+- If the place is in another area (e.g. Downtown hotel on a Deira price), the guest sees the price from that area and can **switch** (cart item area and price update) or pick a place in the original area. If that area has no pickup, they're sent back to the activity page.
+- `booking_create` re-checks every pickup on the server (`checkPickups`) and refuses a mismatch.
+- To send to Bubble when the booking is wired: `pickupId` → Add To Quote `Pickup Location`; Google place → `Pickup Address` (name + address, lat/lng).
+
+**Setting needed:** `GOOGLE_MAPS_API_KEY` (Cloudflare → Variables and Secrets, type Secret). Google Cloud: enable **Places API (New)**, restrict the key to that API. Without it the Google button is hidden and only our list is used.

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Check, Lock, ShieldCheck, ShoppingCart, Trash2, TriangleAlert } from 'lucide-react';
-import type { CartItem, CartPrice, GuestDetails, User } from '@shared/types';
+import type { CartItem, CartPrice, GuestDetails, ItemGuest, User } from '@shared/types';
 import { Layout } from '@/components/Layout';
 import { OtpLogin } from '@/components/OtpLogin';
+import { PickupPicker, usesPicker } from '@/components/PickupPicker';
 import { Btn, Field, Price, btnClass, inputClass } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { useCart } from '@/lib/cart';
@@ -17,7 +18,7 @@ const COUNTRIES = ['United Arab Emirates', 'United Kingdom', 'India', 'United St
 function usePricedCart(items: CartItem[], coupon: string) {
   const [price, setPrice] = useState<CartPrice | null>(null);
   const [loading, setLoading] = useState(false);
-  const key = useDebounced(JSON.stringify([items.map((i) => i.key), coupon]), 200);
+  const key = useDebounced(JSON.stringify([items.map((i) => `${i.key}:${i.areaId ?? ''}`), coupon]), 200);
   useEffect(() => {
     if (!items.length) return void setPrice(null);
     let alive = true;
@@ -143,6 +144,8 @@ export default function Checkout() {
   const needs = useMemo(() => price?.items.filter((p) => p.needs.length) ?? [], [price]);
   const blocked = !!price?.items.some((p) => p.error);
   const setItem = (key: string, k: 'flight' | 'pickup' | 'dropoff', v: string) => setGuest((g) => ({ ...g, items: { ...g.items, [key]: { ...g.items[key], [k]: v } } }));
+  // The picker owns the whole pickup (place, area, map pin); keep the flight number.
+  const setPickup = (key: string, v: ItemGuest) => setGuest((g) => ({ ...g, items: { ...g.items, [key]: { flight: g.items[key]?.flight, dropoff: g.items[key]?.dropoff, ...v } } }));
 
   const pay = async () => {
     setErr('');
@@ -150,7 +153,10 @@ export default function Checkout() {
     if (!/^\+?[0-9 ]{8,16}$/.test(guest.mobile.trim())) return setErr('Please enter a mobile number with country code, e.g. +971 50 123 4567.');
     for (const n of needs) {
       const v = guest.items[n.key] ?? {};
-      if (n.needs.includes('pickup') && !v.pickup?.trim()) return setErr('Please add the pickup hotel or address for each item.');
+      const ci = cart.items.find((x) => x.key === n.key);
+      if (n.needs.includes('pickup') && ci && usesPicker(ci)) {
+        if (!(v.pickupId || v.pickupPlaceId) || v.pickupAreaId !== ci.areaId) return setErr(`Please choose your pickup hotel in ${ci.areaName} from the list.`);
+      } else if (n.needs.includes('pickup') && !v.pickup?.trim()) return setErr('Please add the pickup hotel or address for each item.');
     }
     setBusy(true);
     try {
@@ -221,7 +227,8 @@ export default function Checkout() {
                           <div className="flex items-center gap-3 rounded-xl bg-soft p-2.5 text-[13.5px]"><img src={img(i.image)} alt="" className="size-12 rounded-[10px] object-cover" /><div><b className="block text-sm">{l.title}</b>{l.sub}</div></div>
                           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             {n.needs.includes('flight') && <Field label={i.kind === 'package' ? 'Arrival flight (if booked)' : 'Flight number'}><input value={guest.items[n.key]?.flight ?? ''} onChange={(e) => setItem(n.key, 'flight', e.target.value.toUpperCase())} placeholder="EK 501" className={inputClass} /></Field>}
-                            {n.needs.includes('pickup') && <Field label="Pickup hotel or address"><input value={guest.items[n.key]?.pickup ?? ''} onChange={(e) => setItem(n.key, 'pickup', e.target.value)} placeholder="Hotel name, area" className={inputClass} /></Field>}
+                            {n.needs.includes('pickup') && usesPicker(i) && <PickupPicker item={i} value={guest.items[n.key] ?? {}} onChange={(v) => setPickup(n.key, v)} />}
+                            {n.needs.includes('pickup') && !usesPicker(i) && <Field label="Pickup hotel or address"><input value={guest.items[n.key]?.pickup ?? ''} onChange={(e) => setItem(n.key, 'pickup', e.target.value)} placeholder="Hotel name, area" className={inputClass} /></Field>}
                             {n.needs.includes('dropoff') && <Field label="Drop-off hotel or address"><input value={guest.items[n.key]?.dropoff ?? ''} onChange={(e) => setItem(n.key, 'dropoff', e.target.value)} placeholder={i.toName ?? 'Hotel name, area'} className={inputClass} /></Field>}
                           </div>
                         </div>

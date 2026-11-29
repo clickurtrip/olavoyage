@@ -18,6 +18,8 @@ export interface Env {
   MAIL_FROM_NAME?: string;
   /** Random text added to the Nomod webhook address (?key=…), so only Nomod's calls are accepted. Secret. */
   NOMOD_WEBHOOK_KEY?: string;
+  /** Google Maps Places API key (pickup hotel search when a hotel isn't in ClickUrTrip's list). Secret. */
+  GOOGLE_MAPS_API_KEY?: string;
   /** Cloudflare D1 database for the admin panel (SEO, tracking, redirects). */
   ADMIN_DB?: D1Like;
   /** "1" forces the mock API even when Bubble settings exist. */

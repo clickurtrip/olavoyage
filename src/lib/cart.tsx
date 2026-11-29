@@ -11,6 +11,8 @@ type Ctx = {
   items: CartItem[];
   add: (item: Omit<CartItem, 'key'>) => CartItem;
   remove: (key: string) => void;
+  /** Change an item in place (e.g. its pickup area after the guest picks a hotel elsewhere). */
+  update: (key: string, patch: Partial<Omit<CartItem, 'key' | 'kind'>>) => void;
   clear: () => void;
   coupon: string;
   setCoupon: (c: string) => void;
@@ -55,6 +57,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         return full;
       },
       remove: (key) => save({ ...state, items: state.items.filter((i) => i.key !== key) }),
+      update: (key, patch) => save({ ...state, items: state.items.map((i) => (i.key === key ? { ...i, ...patch } : i)) }),
       clear: () => save({ items: [], coupon: '' }),
       setCoupon: (coupon) => save({ ...state, coupon }),
     }),

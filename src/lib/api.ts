@@ -1,7 +1,7 @@
 // Typed client for the site's own /api (Cloudflare Worker). The browser never calls Bubble.
 import type {
   ActivityCard, ActivityDetail, ActivityQuote, Booking, CartItem, CartPrice, Category, Destination, GuestDetails, PackageCard,
-  PackageDetail, PackageQuote, Place, Rates, TransferResult, TransferRoute, TransferSearch, User,
+  PackageDetail, PackageQuote, PickupLocations, Place, PlaceMatch, PlaceSuggestion, Rates, TransferResult, TransferRoute, TransferSearch, User,
 } from '@shared/types';
 import { getAttribution } from './attribution';
 
@@ -46,6 +46,9 @@ export const api = {
   packageQuote: (p: { packageId: string; date: string; rooms: number; adults: number; childrenWithBed: number; childrenNoBed: number; infants: number }) =>
     call<PackageQuote>('package_quote', p),
   rates: () => call<Rates>('rates'),
+  pickupLocations: () => call<PickupLocations>('pickup_locations'),
+  placeSearch: (q: string, areaId: string | undefined, session: string) => call<PlaceSuggestion[]>('place_search', { q, areaId, session }),
+  placeResolve: (placeId: string, session: string) => call<PlaceMatch>('place_resolve', { placeId, session }),
   cartPrice: (items: CartItem[], coupon?: string) => call<CartPrice>('cart_price', { items, coupon }),
   otpSend: (email: string) => call<{ sent: boolean; hint?: string }>('otp_send', { email }),
   otpVerify: (email: string, code: string, name?: string) => call<{ user: User }>('otp_verify', { email, code, name }),

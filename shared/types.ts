@@ -376,8 +376,33 @@ export type GuestDetails = {
   country: string;
   requests?: string;
   /** Per cart item key: flight number, pickup address. */
-  items: Record<string, { flight?: string; pickup?: string; dropoff?: string }>;
+  items: Record<string, ItemGuest>;
 };
+
+/** What the guest told us for one cart item. For activity pickups the place is picked from a list, never free text. */
+export type ItemGuest = {
+  flight?: string;
+  pickup?: string;
+  dropoff?: string;
+  /** ClickUrTrip saved place (Location) id, when picked from our list. */
+  pickupId?: string;
+  /** Google Maps place, when the hotel wasn't in our list. */
+  pickupPlaceId?: string;
+  pickupAddress?: string;
+  pickupLat?: number;
+  pickupLng?: number;
+  /** Pickup area the place belongs to (must match the cart item's area). */
+  pickupAreaId?: string;
+};
+
+// ---------- Pickup places ----------
+
+/** A ClickUrTrip saved place (hotel, mall, attraction…) and its pickup area. */
+export type PickupPlace = { id: string; name: string; type: string; areaId: string; lat: number; lng: number };
+export type PickupLocations = { places: PickupPlace[]; areas: Record<string, string>; google: boolean };
+export type PlaceSuggestion = { placeId: string; name: string; address: string };
+/** A Google place matched to ClickUrTrip's nearest pickup area (null when it's too far from any). */
+export type PlaceMatch = { placeId: string; name: string; address: string; lat: number; lng: number; areaId: string | null; areaName: string };
 
 export type BookingStatus = 'pending_payment' | 'confirmed' | 'on_request' | 'completed' | 'cancelled';
 export type ItemStatus = 'confirmed' | 'on_request' | 'cancelled' | 'completed';

@@ -18,6 +18,7 @@ import { clearSessionCookie, clearWhoCookie, createSessionCookie, readSession, w
 import { canSend, clearChallengeCookie, createChallenge, verifyChallenge } from './otp';
 import { bookingEmail, MailError, otpEmail, sendMail } from './mailer';
 import { saveLead } from './admin/store';
+import { checkPickups, livePickupLocations, placeResolve, placeSearch } from './pickup';
 
 type Ctx = {
   request: Request;
@@ -35,7 +36,7 @@ type Handler = (ctx: Ctx) => Promise<Response | unknown>;
  * Endpoints already built in Bubble. Add a name here once its ov_* workflow is live on the
  * Bubble version BUBBLE_API_BASE points to; until then it keeps using the sample data.
  */
-const BUBBLE_LIVE = new Set<string>(['activities', 'login']);
+const BUBBLE_LIVE = new Set<string>(['activities', 'login', 'pickup_locations']);
 
 /**
  * "activities" switches the whole activity side together: destinations, listings, detail pages,
@@ -125,6 +126,7 @@ const PUBLIC_CACHED: Record<string, Handler> = {
   transfer_routes: async ({ env }) => loadRoutes(env),
   packages: async ({ env, params }) => loadPackages(env, { country: str(params.country) }),
   package: async ({ env, params }) => (await loadPackage(env, str(params.slug))) ?? error(404, "We couldn't find that package.", 'not_found'),
+  pickup_locations: async ({ env, mock: m }) => (m ? mock.pickupLocations() : livePickupLocations(env)),
   rates: async ({ env, mock: m }) => cached('rates', {}, async () => (m ? mock.rates() : callBubble(env, 'ov_rates', {}))),
 };
 
@@ -280,6 +282,11 @@ async function withMockBookings<T>(env: Env, uid: string, run: () => T): Promise
 // ---------- Logged-in ----------
 
 const PRIVATE: Record<string, Handler> = {
+  // Google Maps search for the pickup hotel (logged-in guests at checkout only, so the key can't be used by bots).
+  place_search: async ({ env, params }) => placeSearch(env, { q: str(params.q), areaId: str(params.areaId), session: str(params.session) }),
+  place_resolve: async ({ env, params }) =>
+    (await placeResolve(env, { placeId: str(params.placeId), session: str(params.session) })) ?? error(404, "We couldn't find that place on the map.", 'place_not_found'),
+
   me: async ({ uid, session, request, mock: m }) => {
     const p = session?.p;
     if (!p) return m ? mock.me(uid!) : error(401, 'Please log in to continue.', 'login_required');
@@ -295,6 +302,11 @@ const PRIVATE: Record<string, Handler> = {
     if (!guest?.firstName?.trim() || !guest.lastName?.trim()) return error(400, 'Please enter the lead guest’s first and last name.', 'missing_name');
     if (!/^\+?[0-9 ]{8,16}$/.test(guest.mobile ?? '')) return error(400, 'Please enter a mobile number with country code, e.g. +971 50 123 4567.', 'invalid_mobile');
     const coupon = str(params.coupon);
+    const pickupData = useMock(env) || !BUBBLE_LIVE.has('pickup_locations') ? mock.pickupLocations() : await livePickupLocations(env);
+    if (pickupData.places.length) {
+      const bad = checkPickups(pickupData, items, guest.items ?? {});
+      if (bad) return error(400, bad, 'pickup_area');
+    }
     let booking: Booking;
     if (m) {
       const { pre, countries } = await preprice(env, items);
@@ -384,7 +396,7 @@ export async function handle(request: Request, env: Env): Promise<Response> {
       ok: true, version: API_VERSION, mode: useMock(env) ? 'mock' : 'bubble', bubbleEndpoints: [...BUBBLE_LIVE],
       settings: {
         BUBBLE_API_BASE: !!env.BUBBLE_API_BASE, BUBBLE_API_TOKEN: !!env.BUBBLE_API_TOKEN, SESSION_SECRET: !!env.SESSION_SECRET,
-        ADMIN_DB: !!env.ADMIN_DB, ZEPTOMAIL_TOKEN: !!env.ZEPTOMAIL_TOKEN, NOMOD_WEBHOOK_KEY: !!env.NOMOD_WEBHOOK_KEY, USE_MOCK: env.USE_MOCK === '1',
+        ADMIN_DB: !!env.ADMIN_DB, ZEPTOMAIL_TOKEN: !!env.ZEPTOMAIL_TOKEN, NOMOD_WEBHOOK_KEY: !!env.NOMOD_WEBHOOK_KEY, GOOGLE_MAPS_API_KEY: !!env.GOOGLE_MAPS_API_KEY, USE_MOCK: env.USE_MOCK === '1',
       },
     });
 

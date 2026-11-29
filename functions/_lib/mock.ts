@@ -2,7 +2,7 @@
 // The logic mirrors what Bubble will do (see docs/bubble-endpoints.md) so the pages behave the same.
 import type {
   ActivityCard, ActivityDetail, ActivityQuote, ModePrices, Booking, BookingItem, CartItem, CartPrice, GuestDetails, PackageCard,
-  PackageDetail, PackageQuote, Place, PricedItem, Rates, Rooms, Slot, TransferResult, TransferRoute, TransferSearch, User,
+  PackageDetail, PackageQuote, PickupLocations, Place, PricedItem, Rates, Rooms, Slot, TransferResult, TransferRoute, TransferSearch, User,
 } from '../../shared/types';
 import { ACTIVITIES, CATEGORIES, COUPONS, DESTINATIONS, MOCK_RATES, PACKAGES, PLACES, ROUTE_SLUGS, VEHICLES, ZONE_RATES } from './mock-data';
 
@@ -28,6 +28,22 @@ const SAMPLE_AREAS = [
   { id: 'ar_marina', name: 'Dubai Marina' }, { id: 'ar_downtown', name: 'Downtown Dubai' }, { id: 'ar_deira', name: 'Deira' },
   { id: 'ar_bur', name: 'Bur Dubai' }, { id: 'ar_jbr', name: 'JBR' }, { id: 'ar_palm', name: 'Palm Jumeirah' }, { id: 'ar_barsha', name: 'Al Barsha' },
 ];
+
+/** Sample saved pickup places (a few hotels per sample area) so the checkout picker works without Bubble. */
+const SAMPLE_PLACES: [string, string, string, number, number][] = [
+  ['Address Dubai Marina', 'ar_marina', 'Hotel', 25.0782, 55.1401], ['Marina Byblos Hotel', 'ar_marina', 'Hotel', 25.0819, 55.1446],
+  ['Rove Downtown', 'ar_downtown', 'Hotel', 25.1925, 55.2795], ['Address Downtown', 'ar_downtown', 'Hotel', 25.1938, 55.2797], ['Dubai Mall', 'ar_downtown', 'Mall', 25.1985, 55.2796],
+  ['Crowne Plaza Deira', 'ar_deira', 'Hotel', 25.2707, 55.3270], ['Carlton Palace', 'ar_deira', 'Hotel', 25.2613, 55.3205], ['Al Khoory Sky Garden', 'ar_deira', 'Hotel', 25.2575, 55.3355],
+  ['Park Regis Bur Dubai', 'ar_bur', 'Hotel', 25.2492, 55.3014], ['Royal Ascot Hotel', 'ar_bur', 'Hotel', 25.2592, 55.2914],
+  ['Rixos Premium JBR', 'ar_jbr', 'Hotel', 25.0800, 55.1340], ['Atlantis The Palm', 'ar_palm', 'Hotel', 25.1304, 55.1171], ['Novotel Al Barsha', 'ar_barsha', 'Hotel', 25.1130, 55.1960],
+];
+export function pickupLocations(): PickupLocations {
+  return {
+    places: SAMPLE_PLACES.map(([name, areaId, type, lat, lng], i) => ({ id: `loc_${i + 1}`, name, type, areaId, lat, lng })),
+    areas: Object.fromEntries(SAMPLE_AREAS.map((a) => [a.id, a.name])),
+    google: false,
+  };
+}
 
 export function toCard(a: ActivityDetail): ActivityCard {
   const { id, slug, citySlug, cityName, country, name, image, category, categorySlug, duration, rating, reviews, fromPrice, wasPrice, instant, freeCancellation, hotelPickup, badge, popular } = a;
