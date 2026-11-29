@@ -103,6 +103,12 @@ ClickUrTrip's own B2C site books activities like this, and Ola Voyage reuses it 
 **Duplicate rule:** an Awaiting Payment booking with the same items for this email is returned with `existing: true`.
 **Out:** `{ booking: Booking }`.
 
+#### Built on test (29 Nov)
+- `ov_booking_create` (cqNlm) **In:** `email`, `guest_name`, `mobile` (digits only), `country_code`, `start_date`, `end_date` (send as `YYYY-MM-DDT00:00:00+05:30`, ClickUrTrip stores midnight India time), `adults`, `children`, `infants`, `note`, `source`, `attribution`. **Out:** `{ quoteId, fileNo, queryId }`. Creates the Query (file no like `SQ-26114438`, per-service counter, source Web Site, Awaiting Payment, customer = the traveller's Customer) and the Quotation (Office = Ola Voyage Tourism LLC SOC, AED, ROE 1). The traveller must have signed in first (`ov_customer_login`) so their Customer exists.
+- `ov_booking_add_item` (cqNls) **In:** `quote`, `activity`, `rate` (Activity Rate id = option id), `transfer_type` (display text: `Ticket Only` / `Sharing Transfer` / `Private Transfer`), `date`, `total_pax`, `transfer_rate`, `pickup_area`, `vehicle`, `vehicle_count`, `adult_sell`, `child_sell` (website price per person incl. transfer and VAT). **Out:** `{ lineId, sell, cost }`. Creates the Add To Quote line exactly like `Auto-Quote-Activity` (same cost formulas, slot, cancel-by date, inclusions/exclusions, areas, trip type RT, vehicle), but the selling side is the website price; markup = selling − cost. Adds it to the Quotation, refreshes Quotation totals (`total_quote_number`, `office_cur_total_number`, `total_markup_number`) and schedules ClickUrTrip's `Per-Pax-Breakup`.
+- Tested: Burj Khalifa Non Prime, 2 adults, Bur Dubai: shared line sell 578 / cost 430; private 4-seater sell 608.50 / cost 460; Quotation total 1,186.50, markup 296.50.
+- Receipt ledger: the existing "Nomod" ledger is Ola Voyage's, so `Online_Payment_Receipt` needs no change.
+
 ### `ov_payment_link_create`
 **In:** `booking`, `email`, `success_url`, `failure_url`, `cancel_url`.
 Reuses the app's **"Nomod Payment - Create Checkout"** API call (as `e_nomod_payment_create`), amount = booking total, `reference_id` = booking id. Returns the existing link if one is open; `{ paid: true }` if already paid.
