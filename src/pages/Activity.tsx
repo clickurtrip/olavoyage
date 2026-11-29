@@ -72,7 +72,7 @@ const saveArea = (id: string) => {
     /* private mode */
   }
 };
-const MODE_TEXT: Record<GetThere, string> = { direct: "Ticket only (I'll reach directly)", sic: 'Shared transfer (pickup and drop)', pvt: 'Private transfer (own car)' };
+const MODE_TEXT: Record<GetThere, string> = { direct: "Ticket only, I'll reach", sic: 'Shared transfer', pvt: 'Private transfer' };
 const MODE_SHORT: Record<GetThere, string> = { direct: 'Ticket only', sic: 'Shared transfer', pvt: 'Private transfer' };
 
 type Choice = { optionId: string; mode: GetThere; areaId: string; pax: Pax };
