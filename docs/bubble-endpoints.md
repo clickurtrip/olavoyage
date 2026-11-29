@@ -37,6 +37,12 @@ Ola Voyage is its own office in ClickUrTrip (**Ola Voyage Tourism Llc Soc**, own
 | `ov_package_detail` | `slug` | `{ package: PackageDetail }` | Tour Package + Tour Itinerary + Inclusions & Exclusions + gallery; price from Package Rate Cache |
 | `ov_rates` | – | `Rates` (`base: "AED"`, rates for USD, EUR, GBP, INR, KES, SAR) | Exchange Rate table (display only) |
 
+**Getting there: ticket only / shared (SIC) / private (PVT) (built 29 Nov, test version)**
+- ClickUrTrip's model is kept as is: the Activity Rate is the ticket; transfers are the Transfer Rates linked to the rate ("Tour Transfer Rates"). Only linked transfers are offered, for the guest's pickup area (Pick Up Area List) and date. Tours (Tour Type "Tour") are always sold with a transfer; other types can also be booked as ticket only.
+- `ov-refresh-activity-price` also stores B2C prices on the linked transfer rates (OV Adult / Child AED for SIC, OV Unit AED per car for PVT, same formula) and the activity's **OV SIC From AED** / **OV PVT Car From AED** for the list page.
+- `ov_activity_transfers` (`activity`) returns each rate's linked transfers (type, pickup area ids, validity, prices, max hours, SIC min/max pax, cars with seats) and the pickup areas with names. Private: the site picks the smallest allowed car (Activity's Vehicles Allowed) that fits the group, else several of the largest.
+- Trigger **"ov transfer rate changed - refresh linked activities"** re-prices activities whose rates link a transfer rate when its costs, min selling, validity or active change.
+
 **How activities work (built 28 Nov, test version)**
 - The website works out destinations (grouped by City), categories (from the name), options (one per Activity Option, one way-to-get-there per rate's Transfer Type) and the live quote itself, from those two cached answers. So there is no `ov_destinations` or `ov_activity_quote` workflow: Bubble only runs when the cache is empty (every 10 min at most) or after a purge. Bubble still re-prices everything in `ov_booking_create`.
 - Selling prices are stored on each rate by **`ov-refresh-activity-price`** (param `activity`): OV Adult AED = max(Purchase Adult × 1.27, Min Selling Adult), OV Child AED the same with Purchase/Min Selling Child, OV Was Adult AED with × 1.30, all rounded to 2. It then writes the activity's OV From / Was Price (cheapest current rate) and sets the activity's Slug from its name when empty. VAT is included in these prices.
