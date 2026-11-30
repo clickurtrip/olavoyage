@@ -175,3 +175,6 @@ Asks Nomod for the checkout status. If paid (first time only): file paid, Query 
   "Selling Channels contains OlaVoyage.ae". New trigger cqNux: when an activity is newly ticked for OlaVoyage.ae its prices
   are refreshed at once. The 8 test activities were moved over. OV Online is no longer used (delete later, after OK).
   Rate-level Selling Channels: saved but not yet used by the site (planned rule: empty = follow activity; filled = must include OlaVoyage.ae).
+- 30 Nov: forms wired (activity cqNyM/cqNyN, rate cqNyO–cqNyR; defaults OlaVoyage.ae + ClickUrTrip.com + Offline when empty).
+  One-time fill `ov-fill-selling-channels` (cqNyh): rates with Show Online → 3 channels, others → Offline; activities with any
+  Show Online rate → 3 channels, others → Offline; only fills empty ones. Ran on test 30 Nov; **run once on live after deploy**.
