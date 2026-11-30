@@ -46,7 +46,9 @@ const COUNTRY_NAME: Record<CountryCode, string> = { AE: 'United Arab Emirates', 
 const clean = (list: string[] = []) => list.map((s) => s.trim().replace(/^[*•-]\s*/, '').replace(/\.$/, '')).filter(Boolean);
 const isVat = (s: string) => /^vat$/i.test(s.trim().replace(/\.$/, ''));
 /** Tours are always sold with a transfer; attractions (and "Ticket + Tour") can be ticket only. */
-const ticketOnlyAllowed = (tourType: string) => tourType.trim().toLowerCase() !== 'tour';
+// "Tour" and "Tour Combo" are always sold with a transfer; tickets, ticket combos and "Ticket + Tour" can be ticket only.
+const ticketOnlyAllowed = (tourType: string) => !/^tour\b/i.test(tourType.trim());
+const isCombo = (tourType: string, name: string) => /combo/i.test(tourType) || /\+/.test(name);
 const isSic = (t: RawTransfer) => /shar/i.test(t.type);
 const isPvt = (t: RawTransfer) => /priv/i.test(t.type);
 
@@ -96,6 +98,7 @@ function card(a: RawActivity): ActivityCard {
     instant: true,
     freeCancellation: rates.length ? rates.some((r) => /^refund/i.test(r.cancelPolicy)) : false,
     hotelPickup: !!(modes.sic || modes.pvt),
+    badge: isCombo(a.tourType, a.name) ? 'Combo' : undefined,
     modes,
   };
 }
