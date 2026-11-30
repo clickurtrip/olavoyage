@@ -58,3 +58,13 @@ Start here. This records what was decided and built, and what is next.
 - Bubble changes on **test** first; live only after the user confirms. Never delete without listing and asking.
 - Keep Bubble WU low: cache, no polling, no duplicate calls.
 - New Bubble pages/reusables: ask the user to create them (responsive) first.
+
+## To do after go-live (agreed 30 Nov)
+**Activity times** (don't build until activities are live):
+- Ticket only: no slot → start = opening, end = closing; with slot → start = slot, end = slot + duration (set the line's Slot too).
+- SIC pickup times, 2 levels: activity-level default list (set once by staff, common to all rates) + rate-level list that can
+  override/add, with one marked default. Guest picks pickup **and** return time together.
+- Private: pickup between opening and (closing − 1 h transfer − 1 h); with slot, pickup at least 1 h before the slot,
+  return at slot + duration.
+- Find where ClickUrTrip keeps pickup/drop times (service / individual booking) and fill them.
+Then add services one by one: transfers, packages, Kenya.
