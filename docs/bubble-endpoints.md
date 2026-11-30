@@ -170,3 +170,8 @@ Asks Nomod for the checkout status. If paid (first time only): file paid, Query 
   ClickUrTrip shows times as India-time clock readings). cqNoE sets the line's Checkin/Start to it and Checkout/End to
   start + the activity's Duration; the Online confirm copies these into the service and individual bookings.
   Customer note is now "Booked on olavoyage.ae / Time: … / Pickup: … / Flight: …" (one per line).
+- 30 Nov: **Selling Channels** replaces OV Online. New fields `Selling Channels` (list of Query_Source) on Activity and on
+  Activity Rates. The website list (cqNlB), refresh-all (cqNks) and the rate trigger (cqNkt) now use
+  "Selling Channels contains OlaVoyage.ae". New trigger cqNux: when an activity is newly ticked for OlaVoyage.ae its prices
+  are refreshed at once. The 8 test activities were moved over. OV Online is no longer used (delete later, after OK).
+  Rate-level Selling Channels: saved but not yet used by the site (planned rule: empty = follow activity; filled = must include OlaVoyage.ae).
