@@ -161,3 +161,8 @@ Asks Nomod for the checkout status. If paid (first time only): file paid, Query 
 - 30 Nov fix: `ov_booking_create` now also adds the Query to the Customer's **Queries** list (cqNnz) — ClickUrTrip's
   file_details page fills its "Query No" dropdown from that list, so without it the Confirmation tab stayed blank —
   and sets the Query source to **OlaVoyage.ae** (`olavoyage_ae`, cqNoA).
+- 30 Nov: **VAT on invoices** — database trigger `ov invoice VAT - OlaVoyage.ae bookings` (cqNoB): when a Sales Invoice
+  of an OlaVoyage.ae query has no Tax Method, it sets Ola Voyage's default Tax Method ("1. On Total Amount") and Tax Rate
+  (VAT 5%), Basic Amount = total ÷ 1.05, Tax Amount = total − basic, Tax Included = no (same as the team's manual Ola Voyage
+  invoices, e.g. TIV-58), and Selling CUR ROE = invoice total ÷ selling total (ClickUrTrip's step gave 0.5 on AED 2).
+  Tested on SIV-292: basic 1.90 + VAT 0.10 = 2.00. Shared ClickUrTrip workflows unchanged.
