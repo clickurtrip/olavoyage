@@ -279,7 +279,20 @@ export const MODE_LABEL: Record<GetThere, string> = { direct: 'Ticket only', sic
 
 type QuoteIn = { activityId: string; optionId: string; transferId: string; areaId?: string; date: string; adults: number; children: number; infants: number };
 
+/** What ClickUrTrip needs to book a quoted line (server only, never sent to the browser). */
+export type BookLine = {
+  activityId: string; rateId: string; transferType: 'Ticket Only' | 'Sharing Transfer' | 'Private Transfer';
+  transferRateId?: string; vehicleId?: string; cars?: number; areaId?: string;
+  adults: number; children: number; infants: number;
+  /** Website price per person, transfer included (AED, VAT included). */
+  adultSell: number; childSell: number;
+};
+
 export async function liveActivityQuote(env: Env, p: QuoteIn): Promise<ActivityQuote | null> {
+  return (await quoteWithBook(env, p))?.q ?? null;
+}
+
+export async function quoteWithBook(env: Env, p: QuoteIn): Promise<{ q: ActivityQuote; book?: BookLine } | null> {
   const list = await rawActivities(env);
   const hit = list.find((a) => a.id === p.activityId);
   if (!hit) return null;
@@ -290,7 +303,7 @@ export async function liveActivityQuote(env: Env, p: QuoteIn): Promise<ActivityQ
   const mode = toMode(p.transferId);
   const date = p.date || today(c);
   const base: ActivityQuote = { activityId: a.id, optionId: p.optionId, transferId: mode, date, available: true, slots: [], currency: CUR, lines: [], total: 0, country: c };
-  const no = (note: string): ActivityQuote => ({ ...base, available: false, note });
+  const no = (note: string) => ({ q: { ...base, available: false, note } as ActivityQuote });
 
   if (!modes[mode]) return no(mode === 'direct' ? 'This tour includes a transfer. Please choose shared or private.' : `${MODE_LABEL[mode]} is not offered for this experience.`);
   const rates = (a.rates ?? []).filter((r) => r.adult > 0 && (r.optionId || r.id) === p.optionId);
@@ -311,6 +324,11 @@ export async function liveActivityQuote(env: Env, p: QuoteIn): Promise<ActivityQ
   const maxPax = rate.maxPax || a.maxPax || 0;
   if (maxPax && pax > maxPax) return no(`This option takes at most ${maxPax} guests per booking. Message us on WhatsApp for groups.`);
 
+  const childTicket = rate.child || rate.adult;
+  const book: BookLine = {
+    activityId: a.id, rateId: rate.id, transferType: 'Ticket Only', areaId: mode === 'direct' ? undefined : p.areaId,
+    adults, children, infants: Math.max(0, p.infants || 0), adultSell: rate.adult, childSell: childTicket,
+  };
   const lines = [{ label: `Ticket · adult × ${adults}`, amount: r2(rate.adult * adults) }];
   if (children) lines.push({ label: `Ticket · child × ${children}`, amount: r2((rate.child || rate.adult) * children) });
   let was = rate.was > rate.adult ? r2(rate.was * adults + (rate.child || rate.adult) * children) : 0;
@@ -325,11 +343,12 @@ export async function liveActivityQuote(env: Env, p: QuoteIn): Promise<ActivityQ
       const sicMin = Math.max(2, sic.sicMin || 0);
       if (pax < sicMin) return no(`Shared pickup needs at least ${sicMin} guests. For fewer guests choose a private transfer.`);
       const add = r2(sic.adult * adults + (sic.child || sic.adult) * children);
+      Object.assign(book, { transferType: 'Sharing Transfer', transferRateId: sic.id, adultSell: r2(rate.adult + sic.adult), childSell: r2(childTicket + (sic.child || sic.adult)) });
       lines.push({ label: `Shared pickup × ${pax} guest${pax > 1 ? 's' : ''}`, amount: add });
       if (was) was = r2(was + add);
     } else {
       const allowed = new Set(a.vehiclesAllowed ?? []);
-      let best: { price: number; cars: number; name: string; seats: number } | null = null;
+      let best: { price: number; cars: number; name: string; seats: number; vehicleId: string; rateId: string } | null = null;
       for (const t of usable.filter((x) => isPvt(x) && x.unit > 0)) {
         const cars = t.vehicles.filter((v) => (!allowed.size || allowed.has(v.id)) && (v.pax || v.paxBags) > 0);
         if (!cars.length) continue;
@@ -338,11 +357,13 @@ export async function liveActivityQuote(env: Env, p: QuoteIn): Promise<ActivityQ
         const choices = fits.length ? fits.map((v) => ({ v, n: 1 })) : [cars.sort((x, y) => seats(y) - seats(x))[0]].map((v) => ({ v, n: Math.ceil(pax / seats(v)) }));
         for (const { v, n } of choices) {
           const price = r2(t.unit * n);
-          if (!best || price < best.price || (price === best.price && seats(v) < best.seats)) best = { price, cars: n, name: v.name, seats: seats(v) };
+          if (!best || price < best.price || (price === best.price && seats(v) < best.seats)) best = { price, cars: n, name: v.name, seats: seats(v), vehicleId: v.id, rateId: t.id };
         }
       }
       if (!best) return no('Private transfer is not available from this area on this date. Message us on WhatsApp and we will arrange it.');
       vehicle = best.name;
+      const share = best.price / pax;
+      Object.assign(book, { transferType: 'Private Transfer', transferRateId: best.rateId, vehicleId: best.vehicleId, cars: best.cars, adultSell: r2(rate.adult + share), childSell: r2(childTicket + share) });
       lines.push({ label: `Private ${best.name}${best.cars > 1 ? ` × ${best.cars}` : ''}`, amount: best.price });
       if (was) was = r2(was + best.price);
     }
@@ -354,7 +375,7 @@ export async function liveActivityQuote(env: Env, p: QuoteIn): Promise<ActivityQ
   const hours = Math.max(1, rate.cancelDays || 1) * 24;
   const offset = c === 'KE' ? '+03:00' : '+04:00';
   const start = slots[0]?.time ?? '09:00';
-  return {
+  const q: ActivityQuote = {
     ...base,
     slots,
     lines,
@@ -364,6 +385,7 @@ export async function liveActivityQuote(env: Env, p: QuoteIn): Promise<ActivityQ
     freeCancelUntil: refundable ? new Date(Date.parse(`${date}T${start}:00${offset}`) - hours * 3600_000).toISOString() : undefined,
     freeCancelHours: refundable ? hours : undefined,
   };
+  return { q, book };
 }
 
 /** Prices one activity cart line with the live quote (used by cart_price and booking_create while those run on the site). */

@@ -1,0 +1,197 @@
+// Real bookings: the site prices the cart, ClickUrTrip (Bubble) keeps the books, Nomod takes the money.
+//  1. booking_create  → ov_booking_create (Query + Quotation, office Ola Voyage) + ov_booking_add_item per activity
+//                       (Add To Quote lines with the website price; costs from ClickUrTrip's own formulas).
+//  2. payment_link    → ov_payment_link_create (Nomod checkout from the Ola Voyage account, amount = Quotation total).
+//  3. payment_verify  → ov_payment_verify: asks Nomod; when paid, Bubble runs ClickUrTrip's Online-Booking-Confirm
+//                       (confirmed file, receipt in the "Nomod" ledger, invoice, tickets). Called from the return page
+//                       and from Nomod's webhook; a database lock makes sure only one call confirms.
+// The site keeps its own copy of each booking (D1) for "My bookings" and the guest's emails.
+import type { Booking, BookingItem, CartItem, GuestDetails } from '../../shared/types';
+import { BubbleError, callBubble } from './bubble';
+import type { D1Like, Env } from './env';
+import { quoteWithBook, type BookLine } from './live-activities';
+
+const TABLE = `CREATE TABLE IF NOT EXISTS ov_bookings (
+  id TEXT PRIMARY KEY, uid TEXT NOT NULL, email TEXT NOT NULL, quote_id TEXT NOT NULL, checkouts TEXT NOT NULL DEFAULT '[]',
+  status TEXT NOT NULL, data TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`;
+
+type Row = { id: string; uid: string; email: string; quote_id: string; checkouts: string; status: string; data: string; updated_at: string };
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+const now = () => new Date().toISOString();
+/** ClickUrTrip stores calendar dates as midnight India time. */
+const bubbleDate = (iso: string) => `${iso}T00:00:00+05:30`;
+
+const COUNTRY_CODES: Record<string, string> = {
+  'united arab emirates': 'AE', 'united kingdom': 'GB', india: 'IN', 'united states': 'US', germany: 'DE', france: 'FR', italy: 'IT',
+  spain: 'ES', netherlands: 'NL', 'saudi arabia': 'SA', kenya: 'KE', pakistan: 'PK', philippines: 'PH', russia: 'RU', china: 'CN',
+  australia: 'AU', canada: 'CA',
+};
+
+async function db(env: Env): Promise<D1Like> {
+  if (!env.ADMIN_DB) throw new Error('Bookings database (ADMIN_DB) is not set up.');
+  await env.ADMIN_DB.prepare(TABLE).run();
+  return env.ADMIN_DB;
+}
+
+async function save(d: D1Like, b: Booking, extra: { uid: string; email: string; quoteId: string; checkouts?: string[] }) {
+  await d
+    .prepare(`INSERT INTO ov_bookings (id, uid, email, quote_id, checkouts, status, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET status = excluded.status, data = excluded.data, checkouts = excluded.checkouts, updated_at = excluded.updated_at`)
+    .bind(b.id, extra.uid, extra.email, extra.quoteId, JSON.stringify(extra.checkouts ?? []), b.status, JSON.stringify(b), b.createdAt, now())
+    .run();
+}
+
+const load = async (d: D1Like, id: string) => d.prepare('SELECT * FROM ov_bookings WHERE id = ?').bind(id).first<Row>();
+
+// ---------- 1. Create ----------
+
+export async function liveBookingCreate(
+  env: Env,
+  p: { uid: string; email: string; items: CartItem[]; guest: GuestDetails; coupon?: string; source?: string; attribution?: string },
+): Promise<Booking | { error: string }> {
+  if (p.coupon) return { error: 'Promo codes are not available for online payment yet. Please remove the code to continue.' };
+  if (p.items.some((i) => i.kind !== 'activity'))
+    return { error: 'Transfers and holiday packages can be booked online soon. For now please message us on WhatsApp for those.' };
+
+  // Price every line again on the server (never trust the browser) and collect what ClickUrTrip needs.
+  const lines: { item: CartItem; book: BookLine; total: number }[] = [];
+  for (const i of p.items) {
+    const r = await quoteWithBook(env, { activityId: i.refId, optionId: i.optionId ?? '', transferId: i.transferId ?? 'direct', areaId: i.areaId, date: i.date, ...i.pax });
+    if (!r?.q.available || !r.book) return { error: `${i.title}: ${r?.q.note ?? 'not available any more.'}` };
+    if (r.q.slots.length && i.time && !r.q.slots.some((s) => s.time === i.time)) return { error: `${i.title}: ${i.time} is not available any more. Please pick another time.` };
+    const b = r.book;
+    lines.push({ item: i, book: b, total: r2(b.adultSell * b.adults + b.childSell * b.children) });
+  }
+
+  const dates = p.items.map((i) => i.date).sort();
+  const g = p.guest;
+  const guestName = `${g.firstName} ${g.lastName}`.trim();
+  const created = await callBubble<{ quoteId?: string; fileNo?: string }>(env, 'ov_booking_create', {
+    email: p.email, guest_name: guestName, mobile: g.mobile.replace(/\D/g, ''), country_code: COUNTRY_CODES[g.country.trim().toLowerCase()] ?? '',
+    start_date: bubbleDate(dates[0]), end_date: bubbleDate(dates[dates.length - 1]),
+    adults: Math.max(...lines.map((l) => l.book.adults)), children: Math.max(...lines.map((l) => l.book.children)), infants: Math.max(...lines.map((l) => l.book.infants)),
+    note: g.requests ?? '', source: p.source ?? 'olavoyage.ae', attribution: p.attribution ?? '',
+  });
+  if (!created?.quoteId || !created.fileNo) return { error: "We couldn't create your booking. Please try again." };
+
+  const items: BookingItem[] = [];
+  let n = 0;
+  for (const { item: i, book: b, total } of lines) {
+    const gi = g.items[i.key] ?? {};
+    const note = [
+      i.time ? `Time: ${i.time}` : '',
+      gi.pickup ? `${gi.pickup}${gi.pickupPlaceId && gi.pickupLat != null ? ` (map ${gi.pickupLat.toFixed(5)},${gi.pickupLng?.toFixed(5)})` : ''}` : '',
+      gi.flight ? `Flight: ${gi.flight}` : '',
+    ].filter(Boolean).join(' · ');
+    const r = await callBubble<{ lineId?: string; sell?: number }>(env, 'ov_booking_add_item', {
+      quote: created.quoteId, activity: b.activityId, rate: b.rateId, transfer_type: b.transferType, date: bubbleDate(i.date),
+      total_pax: b.adults + b.children, adults: b.adults, children: b.children, infants: b.infants,
+      transfer_rate: b.transferRateId, pickup_area: b.areaId, vehicle: b.vehicleId, vehicle_count: b.cars ?? (b.vehicleId ? 1 : undefined),
+      adult_sell: b.adultSell, child_sell: b.childSell,
+      pickup_location: gi.pickupId && !gi.pickupId.startsWith('loc_') ? gi.pickupId : undefined, pickup_note: note,
+    });
+    if (!r?.lineId) return { error: "We couldn't add every item to your booking. Please try again." };
+    n += 1;
+    items.push({
+      id: `${created.fileNo}-${n}`, kind: 'activity', title: i.title, image: i.image, date: i.date, time: i.time,
+      summary: [i.optionName, i.transferName, [`${b.adults} adult${b.adults > 1 ? 's' : ''}`, b.children ? `${b.children} child${b.children > 1 ? 'ren' : ''}` : ''].filter(Boolean).join(', ')].filter(Boolean).join(' · '),
+      status: 'confirmed', price: { amount: r2(r.sell ?? total), currency: 'AED' },
+    });
+  }
+
+  const booking: Booking = {
+    id: created.fileNo, createdAt: now(), status: 'pending_payment', firstDate: dates[0], lastDate: dates[dates.length - 1],
+    items, total: { amount: r2(items.reduce((s, x) => s + x.price.amount, 0)), currency: 'AED' }, paid: false,
+    expiresAt: new Date(Date.now() + 48 * 3600_000).toISOString(),
+    lead: { name: guestName, email: p.email, mobile: g.mobile },
+  };
+  await save(await db(env), booking, { uid: p.uid, email: p.email, quoteId: created.quoteId });
+  return booking;
+}
+
+// ---------- 2. Payment link ----------
+
+export async function livePaymentLink(env: Env, uid: string, id: string, origin: string): Promise<{ url?: string; paid?: boolean; error?: string } | null> {
+  const d = await db(env);
+  const row = await load(d, id);
+  if (!row || row.uid !== uid) return null;
+  const b = JSON.parse(row.data) as Booking;
+  if (b.paid) return { paid: true };
+  if (b.status === 'cancelled') return { error: 'This booking was cancelled.' };
+  const [first, ...rest] = b.lead.name.split(' ');
+  const body = {
+    quote: row.quote_id, first_name: first || 'Guest', last_name: rest.join(' ') || first || 'Guest', email: row.email,
+    phone: b.lead.mobile ? `+${b.lead.mobile.replace(/\D/g, '')}` : '',
+    success_url: `${origin}/payment/return?booking=${encodeURIComponent(id)}`,
+    failure_url: `${origin}/payment/return?booking=${encodeURIComponent(id)}&failed=1`,
+    cancel_url: `${origin}/checkout?booking=${encodeURIComponent(id)}`,
+  };
+  let r: { url?: string; id?: string } | null;
+  try {
+    r = await callBubble<{ url?: string; id?: string }>(env, 'ov_payment_link_create', body);
+  } catch (e) {
+    // Nomod checks the phone number; a number it doesn't accept shouldn't stop the guest from paying.
+    if (!(e instanceof BubbleError) || !/phone/i.test(e.message)) throw e;
+    r = await callBubble<{ url?: string; id?: string }>(env, 'ov_payment_link_create', { ...body, phone: '' });
+  }
+  if (!r?.url || !r.id) return { error: "We couldn't open the payment page. Please try again." };
+  const checkouts = [...(JSON.parse(row.checkouts) as string[]), r.id].slice(-10);
+  await d.prepare('UPDATE ov_bookings SET checkouts = ?, updated_at = ? WHERE id = ?').bind(JSON.stringify(checkouts), now(), id).run();
+  return { url: r.url };
+}
+
+// ---------- 3. Verify (return page + webhook) ----------
+
+export async function livePaymentVerify(env: Env, id: string, uid?: string): Promise<{ paid: boolean; first: boolean; booking: Booking; email: string } | null> {
+  const d = await db(env);
+  const row = await load(d, id);
+  if (!row || (uid && row.uid !== uid)) return null;
+  let b = JSON.parse(row.data) as Booking;
+  if (b.paid) return { paid: true, first: false, booking: b, email: row.email };
+
+  // Only one caller at a time asks Nomod and confirms (the return page and the webhook often arrive together).
+  const stale = new Date(Date.now() - 60_000).toISOString();
+  const lock = await d
+    .prepare(`UPDATE ov_bookings SET status = 'verifying', updated_at = ? WHERE id = ? AND (status = 'pending_payment' OR (status = 'verifying' AND updated_at < ?)) RETURNING id`)
+    .bind(now(), id, stale)
+    .first<{ id: string }>();
+  if (!lock) return { paid: false, first: false, booking: b, email: row.email };
+
+  let paidWith: { id: string; amount: number } | null = null;
+  try {
+    for (const checkout of (JSON.parse(row.checkouts) as string[]).reverse()) {
+      const r = await callBubble<{ status?: string; amount?: number; total?: number }>(env, 'ov_payment_verify', { quote: row.quote_id, checkout_id: checkout });
+      if ((r?.status ?? '').toLowerCase() === 'paid') {
+        paidWith = { id: checkout, amount: Number(r?.amount) || b.total.amount };
+        break;
+      }
+    }
+  } finally {
+    if (!paidWith) await d.prepare(`UPDATE ov_bookings SET status = 'pending_payment', updated_at = ? WHERE id = ?`).bind(now(), id).run();
+  }
+  if (!paidWith) return { paid: false, first: false, booking: b, email: row.email };
+
+  b = {
+    ...b, paid: true, status: 'confirmed', expiresAt: undefined,
+    payment: { id: paidWith.id, method: 'Card', amount: paidWith.amount, currency: b.total.currency, paidAt: now() },
+    items: b.items.map((it) => ({ ...it, status: 'confirmed' })),
+  };
+  await save(d, b, { uid: row.uid, email: row.email, quoteId: row.quote_id, checkouts: JSON.parse(row.checkouts) });
+  return { paid: true, first: true, booking: b, email: row.email };
+}
+
+// ---------- My bookings ----------
+
+export async function liveBookingsList(env: Env, uid: string): Promise<Booking[]> {
+  const { results } = await (await db(env)).prepare('SELECT data FROM ov_bookings WHERE uid = ? ORDER BY created_at DESC LIMIT 50').bind(uid).all<{ data: string }>();
+  return results.map((r) => JSON.parse(r.data) as Booking);
+}
+
+export async function liveBookingDetail(env: Env, uid: string, id: string): Promise<Booking | null> {
+  const row = await load(await db(env), id);
+  return row && row.uid === uid ? (JSON.parse(row.data) as Booking) : null;
+}
+
+/** File numbers look like SQ-26114438 (ClickUrTrip) or OV-… (older sample bookings). */
+export const isBookingRef = (s: string) => /^[A-Z]{1,4}-?\d{6,10}$/.test(s);

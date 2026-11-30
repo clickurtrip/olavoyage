@@ -220,7 +220,7 @@ export function PaymentReturn() {
           cart.clear();
           if (r.booking) trackPurchaseOnce(r.booking.id, r.booking.total.amount, { currency: r.booking.total.currency });
           setState({ paid: true, booking: r.booking });
-        } else if (!failed && tries++ < 3) window.setTimeout(check, 2500);
+        } else if (!failed && tries++ < 6) window.setTimeout(check, 2500);
         else setState({ paid: false });
       }, (e: Error) => alive && setState({ error: e.message }));
     void check();

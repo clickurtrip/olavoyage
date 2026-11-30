@@ -19,6 +19,7 @@ import { canSend, clearChallengeCookie, createChallenge, verifyChallenge } from 
 import { bookingEmail, MailError, otpEmail, sendMail } from './mailer';
 import { saveLead } from './admin/store';
 import { checkPickups, livePickupLocations, placeResolve, placeSearch } from './pickup';
+import { isBookingRef, liveBookingCreate, liveBookingDetail, liveBookingsList, livePaymentLink, livePaymentVerify } from './live-booking';
 
 type Ctx = {
   request: Request;
@@ -36,7 +37,7 @@ type Handler = (ctx: Ctx) => Promise<Response | unknown>;
  * Endpoints already built in Bubble. Add a name here once its ov_* workflow is live on the
  * Bubble version BUBBLE_API_BASE points to; until then it keeps using the sample data.
  */
-const BUBBLE_LIVE = new Set<string>(['activities', 'login', 'pickup_locations']);
+const BUBBLE_LIVE = new Set<string>(['activities', 'login', 'pickup_locations', 'booking']);
 
 /**
  * "activities" switches the whole activity side together: destinations, listings, detail pages,
@@ -45,6 +46,8 @@ const BUBBLE_LIVE = new Set<string>(['activities', 'login', 'pickup_locations'])
 const activitiesLive = (env: Env) => !useMock(env) && BUBBLE_LIVE.has('activities');
 /** "login": travellers are found or created in Bubble (ov_customer_login) as Ola Voyage B2C customers. */
 const loginLive = (env: Env) => !useMock(env) && BUBBLE_LIVE.has('login');
+/** Real bookings in ClickUrTrip + Nomod payment (activities). */
+const bookingLive = (env: Env) => !useMock(env) && BUBBLE_LIVE.has('booking');
 
 /** Prices real activity lines with the live quote, so the sample cart and booking flow still work with Bubble activities. */
 async function preprice(env: Env, items: CartItem[]) {
@@ -239,6 +242,23 @@ const PUBLIC: Record<string, Handler> = {
   nomod_webhook: async ({ env, params, request, mock: m }) => {
     const key = new URL(request.url).searchParams.get('key');
     if (!env.NOMOD_WEBHOOK_KEY || key !== env.NOMOD_WEBHOOK_KEY) return error(401, 'Unauthorized');
+    if (bookingLive(env)) {
+      // Nomod's payload shape varies by event; take the first value that looks like one of our file numbers.
+      const find = (v: unknown, depth = 0): string => {
+        if (typeof v === 'string') return isBookingRef(v) ? v : '';
+        if (!v || typeof v !== 'object' || depth > 4) return '';
+        for (const k of ['reference_id', 'referenceId', 'booking', 'metadata', 'checkout', 'data', 'object']) {
+          const hit = find((v as Record<string, unknown>)[k], depth + 1);
+          if (hit) return hit;
+        }
+        return '';
+      };
+      const ref = find(params);
+      if (!ref) return { ok: true, ignored: true };
+      const r = await livePaymentVerify(env, ref);
+      if (r?.first && env.ZEPTOMAIL_TOKEN) await mailBooking(env, r.email, r.booking.lead.name, r.booking);
+      return { ok: true };
+    }
     const data = (params.data ?? params) as Record<string, unknown>;
     const booking = str(data.reference_id ?? data.referenceId ?? (data.metadata as Record<string, unknown> | undefined)?.booking);
     if (!/^OV-\d+$/.test(booking) || m) return { ok: true, ignored: true };
@@ -308,7 +328,12 @@ const PRIVATE: Record<string, Handler> = {
       if (bad) return error(400, bad, 'pickup_area');
     }
     let booking: Booking;
-    if (m) {
+    if (bookingLive(env)) {
+      const a = attributionForBubble(params.attribution);
+      const r = await liveBookingCreate(env, { uid: uid!, email, items, guest, coupon, source: a.source, attribution: a.attribution });
+      if ('error' in r) return error(400, r.error, 'not_available');
+      booking = r;
+    } else if (m) {
       const { pre, countries } = await preprice(env, items);
       const r = await withMockBookings(env, uid!, () => mock.bookingCreate(uid!, email, items, guest, coupon, pre, countries));
       if ('error' in r) return error(400, r.error, 'not_available');
@@ -326,6 +351,11 @@ const PRIVATE: Record<string, Handler> = {
 
   payment_link_create: async ({ env, uid, params, origin, session, mock: m }) => {
     const id = str(params.bookingId);
+    if (bookingLive(env)) {
+      const r = await livePaymentLink(env, uid!, id, origin);
+      if (!r) return error(404, 'Booking not found.');
+      return r.error ? error(502, r.error, 'payment_link_failed') : r;
+    }
     if (m) return (await withMockBookings(env, uid!, () => mock.paymentLinkCreate(uid!, id, origin))) ?? error(404, 'Booking not found.');
     const r = await callBubble<{ url?: string; paid?: boolean; error?: string }>(env, 'ov_payment_link_create', {
       booking: id, email: session?.p?.email ?? '',
@@ -341,6 +371,12 @@ const PRIVATE: Record<string, Handler> = {
   payment_verify: async ({ env, uid, params, session, mock: m }) => {
     const id = str(params.bookingId);
     const email = session?.p?.email ?? '';
+    if (bookingLive(env)) {
+      const r = await livePaymentVerify(env, id, uid!);
+      if (!r) return error(404, 'Booking not found.');
+      if (r.first && env.ZEPTOMAIL_TOKEN) await mailBooking(env, r.email, session?.p?.name, r.booking);
+      return { paid: r.paid, status: r.booking.status, booking: r.booking };
+    }
     if (m) {
       const r = await withMockBookings(env, uid!, () => mock.paymentVerify(uid!, id));
       if (!r) return error(404, 'Booking not found.');
@@ -354,11 +390,11 @@ const PRIVATE: Record<string, Handler> = {
   },
 
   bookings_list: async ({ env, uid, session, mock: m }) =>
-    m ? withMockBookings(env, uid!, () => mock.bookingsList(uid!)) : listOf<Booking>(await callBubble(env, 'ov_bookings_list', { email: session?.p?.email ?? '' }), 'bookings'),
+    bookingLive(env) ? liveBookingsList(env, uid!) : m ? withMockBookings(env, uid!, () => mock.bookingsList(uid!)) : listOf<Booking>(await callBubble(env, 'ov_bookings_list', { email: session?.p?.email ?? '' }), 'bookings'),
 
   booking_detail: async ({ env, uid, params, session, mock: m }) => {
     const id = str(params.id);
-    const b = m ? await withMockBookings(env, uid!, () => mock.bookingDetail(uid!, id)) : (await callBubble<{ booking?: Booking }>(env, 'ov_booking_detail', { booking: id, email: session?.p?.email ?? '' }))?.booking;
+    const b = bookingLive(env) ? await liveBookingDetail(env, uid!, id) : m ? await withMockBookings(env, uid!, () => mock.bookingDetail(uid!, id)) : (await callBubble<{ booking?: Booking }>(env, 'ov_booking_detail', { booking: id, email: session?.p?.email ?? '' }))?.booking;
     return b ?? error(404, "We couldn't find that booking.", 'not_found');
   },
 
