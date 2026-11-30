@@ -142,3 +142,19 @@ Asks Nomod for the checkout status. If paid (first time only): file paid, Query 
 - To send to Bubble when the booking is wired: `pickupId` → Add To Quote `Pickup Location`; Google place → `Pickup Address` (name + address, lat/lng).
 
 **Setting needed:** `GOOGLE_MAPS_API_KEY` (Cloudflare → Variables and Secrets, type Secret). Google Cloud: enable **Places API (New)**, restrict the key to that API. Without it the Google button is hidden and only our list is used.
+
+### Booking + payment flow ✅ built (test, 30 Nov) — live on the preview (`BUBBLE_LIVE` has `booking`)
+1. `booking_create` (site) re-prices every activity line (`quoteWithBook`), checks pickups, then calls
+   `ov_booking_create` → Query + Quotation (office Ola Voyage), and `ov_booking_add_item` per line with
+   `adults/children/infants`, rate, transfer type (`Ticket Only` / `Sharing Transfer` / `Private Transfer`), transfer rate,
+   vehicle + count, pickup area, **website price per person** (`adult_sell`, `child_sell`), `pickup_location`
+   (ClickUrTrip Location id) and `pickup_note` (time, hotel/Google address, flight). The site stores its copy in D1 `ov_bookings`.
+   Only activities for now; promo codes are refused for online payment until they are booked into the Quotation.
+2. `payment_link_create` → `ov_payment_link_create` (cqNmv): Nomod Ola Voyage *Create Checkout* with reference = file no,
+   amount = Quotation total. Only while the Quotation is *Awaiting Payment*. Out `{ url, id, status }`; the site keeps every checkout id.
+3. `payment_verify` (return page) and `nomod_webhook` → `ov_payment_verify` (cqNmz): *Get Checkout status*; when status is
+   `paid`, amount ≥ Quotation total, Quotation still *Awaiting Payment* and no Payment ID yet → schedules ClickUrTrip's
+   **Online-Booking-Confirm** (confirmed file, receipt in the "Nomod" ledger, invoice, tickets, staff notification).
+   Out `{ status, amount, reference, quoteStatus, total }`. A D1 lock makes sure the return page and webhook don't both confirm.
+   The site then marks the booking paid and emails the guest.
+4. Phone numbers go to Nomod as `+<digits>`; if Nomod rejects the number, the link is created without it.
