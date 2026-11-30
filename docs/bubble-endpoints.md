@@ -158,3 +158,6 @@ Asks Nomod for the checkout status. If paid (first time only): file paid, Query 
    Out `{ status, amount, reference, quoteStatus, total }`. A D1 lock makes sure the return page and webhook don't both confirm.
    The site then marks the booking paid and emails the guest.
 4. Phone numbers go to Nomod as `+<digits>`; if Nomod rejects the number, the link is created without it.
+- 30 Nov fix: `ov_booking_create` now also adds the Query to the Customer's **Queries** list (cqNnz) — ClickUrTrip's
+  file_details page fills its "Query No" dropdown from that list, so without it the Confirmation tab stayed blank —
+  and sets the Query source to **OlaVoyage.ae** (`olavoyage_ae`, cqNoA).
