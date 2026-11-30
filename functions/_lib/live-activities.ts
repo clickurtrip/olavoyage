@@ -115,7 +115,8 @@ function transfersFor(t: RawTransfers, rate: RawRate): RawTransfer[] {
 export const rawActivities = (env: Env) =>
   cached('bubble_activities', {}, async () => {
     const r = await callBubble<{ activities?: RawActivity[] }>(env, 'ov_activities_list', {});
-    return (r?.activities ?? []).filter((a) => a?.id && a.name);
+    // No current rate = no price: keep it off the site (Bubble's refresh sets 0 when nothing is valid).
+    return (r?.activities ?? []).filter((a) => a?.id && a.name && Number(a.from) > 0);
   });
 
 const rawDetail = (env: Env, id: string) =>
