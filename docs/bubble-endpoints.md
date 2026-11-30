@@ -166,3 +166,7 @@ Asks Nomod for the checkout status. If paid (first time only): file paid, Query 
   (VAT 5%), Basic Amount = total ÷ 1.05, Tax Amount = total − basic, Tax Included = no (same as the team's manual Ola Voyage
   invoices, e.g. TIV-58), and Selling CUR ROE = invoice total ÷ selling total (ClickUrTrip's step gave 0.5 on AED 2).
   Tested on SIV-292: basic 1.90 + VAT 0.10 = 2.00. Shared ClickUrTrip workflows unchanged.
+- 30 Nov: `ov_booking_add_item` takes `start_time` (the guest's chosen time, sent as `YYYY-MM-DDTHH:MM:00+05:30` because
+  ClickUrTrip shows times as India-time clock readings). cqNoE sets the line's Checkin/Start to it and Checkout/End to
+  start + the activity's Duration; the Online confirm copies these into the service and individual bookings.
+  Customer note is now "Booked on olavoyage.ae / Time: … / Pickup: … / Flight: …" (one per line).
