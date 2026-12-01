@@ -25,6 +25,8 @@ type RawRate = {
 type RawActivity = {
   id: string; slug: string; name: string; city: string; countryCode: string; image: string; duration: string; from: number; was: number; tourType: string;
   sicFrom?: number; pvtFrom?: number;
+  /** First photo of the activities inside a combo (used when the combo has no photo of its own). */
+  comboImage?: string;
   description?: string; gallery?: string[]; childAge?: number; infantAge?: number; childAllowed?: boolean; infantAllowed?: boolean;
   minPax?: number; maxPax?: number; slot?: boolean; operationalFrom?: string; operationalTill?: string; faqs?: { q: string; a: string }[];
   areaId?: string; cityId?: string; vehiclesAllowed?: string[]; rates?: RawRate[];
@@ -95,7 +97,7 @@ function card(a: RawActivity): ActivityCard {
     cityName: a.city || 'Dubai',
     country: c,
     name: a.name,
-    image: img(a.image),
+    image: img(a.image) || img(a.comboImage),
     category: cat.name,
     categorySlug: cat.slug,
     duration: a.duration || '',
