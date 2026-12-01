@@ -56,7 +56,7 @@ export default function ThingsToDo() {
     else s.sort((a, b) => Number(!!b.popular) - Number(!!a.popular) || (b.reviews ?? 0) - (a.reviews ?? 0));
     return s;
   }, [list.data, cat, deals, combos, q, sort, mode]);
-  const hasCombos = (list.data ?? []).some((a) => a.badge === 'Combo');
+  const hasCombos = (list.data ?? []).some((a) => a.badge === 'Combo' && (!mode || !!a.modes?.[mode]));
   const usedCats = new Set((list.data ?? []).map((a) => a.categorySlug));
 
   if (city && dests.data && !dest) return <NotFound />;
@@ -103,9 +103,9 @@ export default function ThingsToDo() {
           <div className="no-scrollbar flex gap-2 overflow-x-auto">
             <button type="button" onClick={() => { const n = new URLSearchParams(sp); n.delete('category'); n.delete('combos'); setSp(n, { replace: true }); }} className={cn('h-10 rounded-full px-4 text-sm font-semibold whitespace-nowrap', !cat && !combos ? 'bg-char text-white' : 'bg-soft text-ink2')}>All</button>
             {(cats.data ?? []).filter((c) => usedCats.has(c.slug)).map((c) => (
-              <button key={c.slug} type="button" onClick={() => set('category', c.slug === cat ? '' : c.slug)} className={cn('h-10 rounded-full px-4 text-sm font-semibold whitespace-nowrap', c.slug === cat ? 'bg-char text-white' : 'bg-soft text-ink2')}>{c.name}</button>
+              <button key={c.slug} type="button" onClick={() => { const n = new URLSearchParams(sp); n.delete('combos'); if (c.slug === cat) n.delete('category'); else n.set('category', c.slug); setSp(n, { replace: true }); }} className={cn('h-10 rounded-full px-4 text-sm font-semibold whitespace-nowrap', c.slug === cat ? 'bg-char text-white' : 'bg-soft text-ink2')}>{c.name}</button>
             ))}
-            {hasCombos && <button type="button" onClick={() => set('combos', combos ? '' : '1')} className={cn('h-10 rounded-full px-4 text-sm font-semibold whitespace-nowrap', combos ? 'bg-char text-white' : 'bg-soft text-ink2')}>Combos</button>}
+            {hasCombos && <button type="button" onClick={() => { const n = new URLSearchParams(sp); n.delete('category'); if (combos) n.delete('combos'); else n.set('combos', '1'); setSp(n, { replace: true }); }} className={cn('h-10 rounded-full px-4 text-sm font-semibold whitespace-nowrap', combos ? 'bg-char text-white' : 'bg-soft text-ink2')}>Combos</button>}
             <button type="button" onClick={() => set('deals', deals ? '' : '1')} className={cn('h-10 rounded-full px-4 text-sm font-semibold whitespace-nowrap', deals ? 'bg-lime text-lime-ink' : 'bg-lime-soft text-lime-d')}>Deals</button>
           </div>
           <label className="ml-auto flex items-center gap-2 text-sm text-muted">
@@ -129,6 +129,7 @@ export default function ThingsToDo() {
           ) : (
             <div className="rounded-2xl bg-soft p-10 text-center">
               <p className="font-semibold">Nothing matches that search.</p>
+              {(mode || cat || combos || deals || q) && <p className="mt-1 text-sm text-muted">Try removing a filter{mode ? ', or choose a different way of getting there' : ''}.</p>}
               <button type="button" className="mt-2 text-sm font-semibold text-lime-d underline" onClick={() => setSp(new URLSearchParams(), { replace: true })}>Clear filters</button>
             </div>
           )}
