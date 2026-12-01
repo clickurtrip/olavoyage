@@ -87,7 +87,7 @@ export async function liveBookingCreate(
     const r = await callBubble<{ lineId?: string; sell?: number }>(env, 'ov_booking_add_item', {
       quote: created.quoteId, activity: b.activityId, rate: b.rateId, transfer_type: b.transferType, date: bubbleDate(i.date),
       total_pax: b.adults + b.children, adults: b.adults, children: b.children, infants: b.infants,
-      transfer_rate: b.transferRateId, pickup_area: b.areaId, vehicle: b.vehicleId, vehicle_count: b.cars ?? (b.vehicleId ? 1 : undefined),
+      transfer_rate: b.transferRateId, transfer_legs: b.legs ?? 1, pickup_area: b.areaId, vehicle: b.vehicleId, vehicle_count: b.cars ?? (b.vehicleId ? 1 : undefined),
       adult_sell: b.adultSell, child_sell: b.childSell,
       pickup_location: gi.pickupId && !gi.pickupId.startsWith('loc_') ? gi.pickupId : undefined, pickup_note: note,
       // ClickUrTrip shows times as India-time clock readings (like its dates), so 10:00 is sent as 10:00+05:30.

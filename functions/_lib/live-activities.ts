@@ -35,6 +35,10 @@ type RawVehicle = { id: string; name: string; pax: number; paxBags: number; bags
 type RawTransfer = {
   id: string; type: string; pickup: string[]; validFrom: string; validTill: string; active: boolean;
   adult: number; child: number; unit: number; maxHr: number; sicMin: number; sicMax: number; vehicles: RawVehicle[];
+  /** Trip type code: RT (round trip), OW (one way)… Linked tour transfers have none (treated as round trip). */
+  trip?: string;
+  /** Set when a one-way rate is used for both ways (price already ×2). */
+  legs?: number;
 };
 type RawTransfers = { rates: { rateId: string; transfers: RawTransfer[] }[]; areas: PickupArea[]; searched: RawTransfer[]; searchedAreas: PickupArea[] };
 
@@ -57,6 +61,21 @@ type SellKind = 'tour' | 'ticket' | 'any';
 const sellKind = (tourType: string): SellKind => (/^tour\b/i.test(tourType.trim()) ? 'tour' : /ticket\s*combo/i.test(tourType) ? 'ticket' : 'any');
 const isCombo = (tourType: string, name: string) => /combo/i.test(tourType) || /\+/.test(name);
 const isSic = (t: RawTransfer) => /shar/i.test(t.type);
+/**
+ * Transfers to use, by your rule: round-trip rates first. Attractions (not tours) without a round-trip rate from a
+ * pickup area use that area's one-way rate for both ways (price ×2, legs = 2). Other trip types are left out.
+ */
+function effectiveTransfers(list: RawTransfer[], tourType: string): RawTransfer[] {
+  const trip = (t: RawTransfer) => (t.trip || 'RT').toUpperCase();
+  const rt = list.filter((t) => trip(t) === 'RT');
+  if (sellKind(tourType) === 'tour') return rt;
+  const covered = (t: RawTransfer, area: string) => rt.some((r) => isSic(r) === isSic(t) && r.pickup.includes(area));
+  const ow = list
+    .filter((t) => trip(t) === 'OW')
+    .map((t) => ({ ...t, pickup: t.pickup.filter((ar) => !covered(t, ar)), adult: t.adult * 2, child: t.child * 2, unit: t.unit * 2, legs: 2 }))
+    .filter((t) => t.pickup.length);
+  return [...rt, ...ow];
+}
 const isPvt = (t: RawTransfer) => /priv/i.test(t.type);
 
 /** Category from the activity name (ClickUrTrip has no B2C category field yet). */
@@ -191,7 +210,7 @@ export async function liveActivity(env: Env, slug: string): Promise<ActivityDeta
   const seatsOf = (v: RawVehicle) => v.pax || v.paxBags;
   /** Current linked transfers of a rate, as per-area price tables (the quote re-checks the date). */
   const tablesFor = (rate: RawRate) => {
-    const list = transfersFor(transfers, rate).filter((t) => t.active && (!t.validTill || dayOf(t.validTill) >= todayIso));
+    const list = effectiveTransfers(transfersFor(transfers, rate), a.tourType).filter((t) => t.active && (!t.validTill || dayOf(t.validTill) >= todayIso));
     const sic: Record<string, SicPrice> = {};
     const pvt: Record<string, CarPrice[]> = {};
     for (const t of list) {
@@ -299,6 +318,8 @@ type QuoteIn = { activityId: string; optionId: string; transferId: string; areaI
 export type BookLine = {
   activityId: string; rateId: string; transferType: 'Ticket Only' | 'Sharing Transfer' | 'Private Transfer';
   transferRateId?: string; vehicleId?: string; cars?: number; areaId?: string;
+  /** 2 when a one-way transfer rate is used for both ways. */
+  legs?: number;
   adults: number; children: number; infants: number;
   /** Website price per person, transfer included (AED, VAT included). */
   adultSell: number; childSell: number;
@@ -352,19 +373,19 @@ export async function quoteWithBook(env: Env, p: QuoteIn): Promise<{ q: Activity
 
   if (mode !== 'direct') {
     if (!p.areaId) return no('Choose your pickup area to see the price.');
-    const usable = transfersFor(await rawTransfers(env, a.id), rate).filter((t) => t.active && t.pickup.includes(p.areaId!) && validOn(t.validFrom, t.validTill, date));
+    const usable = effectiveTransfers(transfersFor(await rawTransfers(env, a.id), rate), a.tourType).filter((t) => t.active && t.pickup.includes(p.areaId!) && validOn(t.validFrom, t.validTill, date));
     if (mode === 'sic') {
       const sic = usable.filter((t) => isSic(t) && t.adult > 0 && (!t.sicMax || pax <= t.sicMax)).sort((x, y) => x.adult - y.adult)[0];
       if (!sic) return no('Shared pickup is not available from this area on this date. Try a private transfer or message us on WhatsApp.');
       const sicMin = Math.max(2, sic.sicMin || 0);
       if (pax < sicMin) return no(`Shared pickup needs at least ${sicMin} guests. For fewer guests choose a private transfer.`);
       const add = r2(sic.adult * adults + (sic.child || sic.adult) * children);
-      Object.assign(book, { transferType: 'Sharing Transfer', transferRateId: sic.id, adultSell: r2(rate.adult + sic.adult), childSell: r2(childTicket + (sic.child || sic.adult)) });
+      Object.assign(book, { transferType: 'Sharing Transfer', transferRateId: sic.id, legs: sic.legs ?? 1, adultSell: r2(rate.adult + sic.adult), childSell: r2(childTicket + (sic.child || sic.adult)) });
       lines.push({ label: `Shared pickup × ${pax} guest${pax > 1 ? 's' : ''}`, amount: add });
       if (was) was = r2(was + add);
     } else {
       const allowed = new Set(a.vehiclesAllowed ?? []);
-      let best: { price: number; cars: number; name: string; seats: number; vehicleId: string; rateId: string } | null = null;
+      let best: { price: number; cars: number; name: string; seats: number; vehicleId: string; rateId: string; legs: number } | null = null;
       for (const t of usable.filter((x) => isPvt(x) && x.unit > 0)) {
         const cars = t.vehicles.filter((v) => (!allowed.size || allowed.has(v.id)) && (v.pax || v.paxBags) > 0);
         if (!cars.length) continue;
@@ -373,13 +394,13 @@ export async function quoteWithBook(env: Env, p: QuoteIn): Promise<{ q: Activity
         const choices = fits.length ? fits.map((v) => ({ v, n: 1 })) : [cars.sort((x, y) => seats(y) - seats(x))[0]].map((v) => ({ v, n: Math.ceil(pax / seats(v)) }));
         for (const { v, n } of choices) {
           const price = r2(t.unit * n);
-          if (!best || price < best.price || (price === best.price && seats(v) < best.seats)) best = { price, cars: n, name: v.name, seats: seats(v), vehicleId: v.id, rateId: t.id };
+          if (!best || price < best.price || (price === best.price && seats(v) < best.seats)) best = { price, cars: n, name: v.name, seats: seats(v), vehicleId: v.id, rateId: t.id, legs: t.legs ?? 1 };
         }
       }
       if (!best) return no('Private transfer is not available from this area on this date. Message us on WhatsApp and we will arrange it.');
       vehicle = best.name;
       const share = best.price / pax;
-      Object.assign(book, { transferType: 'Private Transfer', transferRateId: best.rateId, vehicleId: best.vehicleId, cars: best.cars, adultSell: r2(rate.adult + share), childSell: r2(childTicket + share) });
+      Object.assign(book, { transferType: 'Private Transfer', transferRateId: best.rateId, legs: best.legs, vehicleId: best.vehicleId, cars: best.cars, adultSell: r2(rate.adult + share), childSell: r2(childTicket + share) });
       lines.push({ label: `Private ${best.name}${best.cars > 1 ? ` × ${best.cars}` : ''}`, amount: best.price });
       if (was) was = r2(was + best.price);
     }
