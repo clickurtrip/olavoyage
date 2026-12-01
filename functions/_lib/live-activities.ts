@@ -59,7 +59,7 @@ const isVat = (s: string) => /^vat$/i.test(s.trim().replace(/\.$/, ''));
  */
 type SellKind = 'tour' | 'ticket' | 'any';
 const sellKind = (tourType: string): SellKind => (/^tour\b/i.test(tourType.trim()) ? 'tour' : /ticket\s*combo/i.test(tourType) ? 'ticket' : 'any');
-const isCombo = (tourType: string, name: string) => /combo/i.test(tourType) || /\+/.test(name);
+const isCombo = (tourType: string) => /combo/i.test(tourType);
 const isSic = (t: RawTransfer) => /shar/i.test(t.type);
 /**
  * Transfers to use, by your rule: round-trip rates first. Attractions (not tours) without a round-trip rate from a
@@ -125,7 +125,7 @@ function card(a: RawActivity): ActivityCard {
     instant: true,
     freeCancellation: rates.length ? rates.some((r) => /^refund/i.test(r.cancelPolicy)) : false,
     hotelPickup: !!(modes.sic || modes.pvt),
-    badge: isCombo(a.tourType, a.name) ? 'Combo' : undefined,
+    badge: isCombo(a.tourType) ? 'Combo' : undefined,
     modes,
   };
 }
@@ -146,7 +146,18 @@ export const rawActivities = (env: Env) =>
   cached('bubble_activities', {}, async () => {
     const r = await callBubble<{ activities?: RawActivity[] }>(env, 'ov_activities_list', {});
     // No current rate = no price: keep it off the site (Bubble's refresh sets 0 when nothing is valid).
-    return (r?.activities ?? []).filter((a) => a?.id && a.name && Number(a.from) > 0 && (sellKind(a.tourType) !== 'tour' || Number(a.sicFrom) > 0 || Number(a.pvtFrom) > 0));
+    const priced = (r?.activities ?? []).filter((a) => a?.id && a.name && Number(a.from) > 0);
+    // Tours (incl. Tour Combos) sell with a transfer only. Bubble's "from" transfer prices only look at transfers linked
+    // to the rate; when there are none, work them out from the transfer search (round trip, same area and service type).
+    await Promise.all(priced.filter((a) => sellKind(a.tourType) === 'tour' && !(Number(a.sicFrom) > 0) && !(Number(a.pvtFrom) > 0)).map(async (a) => {
+      const day = today(country(a.countryCode));
+      const list = effectiveTransfers((await rawTransfers(env, a.id, (await rawDetail(env, a.id))?.areaId)).searched, a.tourType).filter((t) => t.active && (!t.validTill || dayOf(t.validTill) >= day));
+      const sic = list.filter(isSic).map((t) => t.adult).filter((n) => n > 0);
+      const pvt = list.filter((t) => !isSic(t)).map((t) => t.unit).filter((n) => n > 0);
+      if (sic.length) a.sicFrom = Math.min(...sic);
+      if (pvt.length) a.pvtFrom = Math.min(...pvt);
+    }));
+    return priced.filter((a) => sellKind(a.tourType) !== 'tour' || Number(a.sicFrom) > 0 || Number(a.pvtFrom) > 0);
   });
 
 const rawDetail = (env: Env, id: string) =>
@@ -155,10 +166,15 @@ const rawDetail = (env: Env, id: string) =>
     return r?.activities?.[0] ?? null;
   });
 
-const rawTransfers = (env: Env, id: string) =>
+/**
+ * Transfers of an activity. The "searched" ones (not linked to a rate) match by the activity's Area; with no Area set,
+ * Bubble would ignore that filter and return transfers for anywhere, so they are dropped.
+ */
+const rawTransfers = (env: Env, id: string, areaId: string | undefined) =>
   cached('bubble_activity_transfers', { id }, async () => {
     const r = await callBubble<RawTransfers>(env, 'ov_activity_transfers', { activity: id });
-    return { rates: r?.rates ?? [], areas: r?.areas ?? [], searched: r?.searched ?? [], searchedAreas: r?.searchedAreas ?? [] };
+    const searchOk = !!areaId;
+    return { rates: r?.rates ?? [], areas: r?.areas ?? [], searched: searchOk ? r?.searched ?? [] : [], searchedAreas: searchOk ? r?.searchedAreas ?? [] : [] };
   });
 
 export async function liveActivities(env: Env, p: { city?: string; category?: string; country?: string }): Promise<ActivityCard[]> {
@@ -197,7 +213,7 @@ export async function liveActivity(env: Env, slug: string): Promise<ActivityDeta
   if (!a?.id) return null;
   const base = card({ ...a, slug: hit.slug || slugify(hit.name), sicFrom: hit.sicFrom, pvtFrom: hit.pvtFrom });
   const rates = (a.rates ?? []).filter((r) => r.adult > 0);
-  const transfers: RawTransfers = base.modes?.sic || base.modes?.pvt ? await rawTransfers(env, a.id) : { rates: [], areas: [], searched: [], searchedAreas: [] };
+  const transfers: RawTransfers = base.modes?.sic || base.modes?.pvt ? await rawTransfers(env, a.id, a.areaId) : { rates: [], areas: [], searched: [], searchedAreas: [] };
 
   // One option per ClickUrTrip "Activity Option" (the ticket); the way of getting there is chosen separately.
   const groups = new Map<string, RawRate[]>();
@@ -373,7 +389,7 @@ export async function quoteWithBook(env: Env, p: QuoteIn): Promise<{ q: Activity
 
   if (mode !== 'direct') {
     if (!p.areaId) return no('Choose your pickup area to see the price.');
-    const usable = effectiveTransfers(transfersFor(await rawTransfers(env, a.id), rate), a.tourType).filter((t) => t.active && t.pickup.includes(p.areaId!) && validOn(t.validFrom, t.validTill, date));
+    const usable = effectiveTransfers(transfersFor(await rawTransfers(env, a.id, a.areaId), rate), a.tourType).filter((t) => t.active && t.pickup.includes(p.areaId!) && validOn(t.validFrom, t.validTill, date));
     if (mode === 'sic') {
       const sic = usable.filter((t) => isSic(t) && t.adult > 0 && (!t.sicMax || pax <= t.sicMax)).sort((x, y) => x.adult - y.adult)[0];
       if (!sic) return no('Shared pickup is not available from this area on this date. Try a private transfer or message us on WhatsApp.');

@@ -28,6 +28,7 @@ export default function ThingsToDo() {
   const q = sp.get('q') ?? '';
   const cat = sp.get('category') ?? '';
   const deals = sp.get('deals') === '1';
+  const combos = sp.get('combos') === '1';
   const tp = sp.get('transfer');
   const mode = isGetThere(tp) ? tp : undefined;
   const sort = (sp.get('sort') ?? 'popular') as (typeof SORTS)[number][0];
@@ -42,6 +43,7 @@ export default function ThingsToDo() {
     let l = list.data ?? [];
     if (mode) l = l.filter((a) => !!a.modes?.[mode]);
     if (cat) l = l.filter((a) => a.categorySlug === cat);
+    if (combos) l = l.filter((a) => a.badge === 'Combo');
     if (deals) l = l.filter((a) => a.wasPrice && a.wasPrice.amount > a.fromPrice.amount);
     if (q) {
       const words = q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -53,7 +55,8 @@ export default function ThingsToDo() {
     else if (sort === 'rating') s.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
     else s.sort((a, b) => Number(!!b.popular) - Number(!!a.popular) || (b.reviews ?? 0) - (a.reviews ?? 0));
     return s;
-  }, [list.data, cat, deals, q, sort, mode]);
+  }, [list.data, cat, deals, combos, q, sort, mode]);
+  const hasCombos = (list.data ?? []).some((a) => a.badge === 'Combo');
   const usedCats = new Set((list.data ?? []).map((a) => a.categorySlug));
 
   if (city && dests.data && !dest) return <NotFound />;
@@ -98,10 +101,11 @@ export default function ThingsToDo() {
             {q && <button type="button" aria-label="Clear search" onClick={() => set('q', '')}><X className="size-4" /></button>}
           </label>
           <div className="no-scrollbar flex gap-2 overflow-x-auto">
-            <button type="button" onClick={() => set('category', '')} className={cn('h-10 rounded-full px-4 text-sm font-semibold whitespace-nowrap', !cat ? 'bg-char text-white' : 'bg-soft text-ink2')}>All</button>
+            <button type="button" onClick={() => { const n = new URLSearchParams(sp); n.delete('category'); n.delete('combos'); setSp(n, { replace: true }); }} className={cn('h-10 rounded-full px-4 text-sm font-semibold whitespace-nowrap', !cat && !combos ? 'bg-char text-white' : 'bg-soft text-ink2')}>All</button>
             {(cats.data ?? []).filter((c) => usedCats.has(c.slug)).map((c) => (
               <button key={c.slug} type="button" onClick={() => set('category', c.slug === cat ? '' : c.slug)} className={cn('h-10 rounded-full px-4 text-sm font-semibold whitespace-nowrap', c.slug === cat ? 'bg-char text-white' : 'bg-soft text-ink2')}>{c.name}</button>
             ))}
+            {hasCombos && <button type="button" onClick={() => set('combos', combos ? '' : '1')} className={cn('h-10 rounded-full px-4 text-sm font-semibold whitespace-nowrap', combos ? 'bg-char text-white' : 'bg-soft text-ink2')}>Combos</button>}
             <button type="button" onClick={() => set('deals', deals ? '' : '1')} className={cn('h-10 rounded-full px-4 text-sm font-semibold whitespace-nowrap', deals ? 'bg-lime text-lime-ink' : 'bg-lime-soft text-lime-d')}>Deals</button>
           </div>
           <label className="ml-auto flex items-center gap-2 text-sm text-muted">
