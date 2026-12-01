@@ -45,9 +45,14 @@ const country = (c: string): CountryCode => (c?.toUpperCase().startsWith('KE') ?
 const COUNTRY_NAME: Record<CountryCode, string> = { AE: 'United Arab Emirates', KE: 'Kenya' };
 const clean = (list: string[] = []) => list.map((s) => s.trim().replace(/^[*•-]\s*/, '').replace(/\.$/, '')).filter(Boolean);
 const isVat = (s: string) => /^vat$/i.test(s.trim().replace(/\.$/, ''));
-/** Tours are always sold with a transfer; attractions (and "Ticket + Tour") can be ticket only. */
-// "Tour" and "Tour Combo" are always sold with a transfer; tickets, ticket combos and "Ticket + Tour" can be ticket only.
-const ticketOnlyAllowed = (tourType: string) => !/^tour\b/i.test(tourType.trim());
+/**
+ * How each ClickUrTrip Tour Type can be sold:
+ * - "Tour", "Tour Combo": only with a transfer (shared or private). No transfer set up = not sold online.
+ * - "Ticket Combo": ticket only (transfers are bought separately).
+ * - Everything else (Attraction, "Ticket + Tour"…): ticket only, shared or private.
+ */
+type SellKind = 'tour' | 'ticket' | 'any';
+const sellKind = (tourType: string): SellKind => (/^tour\b/i.test(tourType.trim()) ? 'tour' : /ticket\s*combo/i.test(tourType) ? 'ticket' : 'any');
 const isCombo = (tourType: string, name: string) => /combo/i.test(tourType) || /\+/.test(name);
 const isSic = (t: RawTransfer) => /shar/i.test(t.type);
 const isPvt = (t: RawTransfer) => /priv/i.test(t.type);
@@ -66,13 +71,14 @@ function categoryOf(name: string, tourType: string, c: CountryCode): { slug: str
 /** "From" prices per way of getting there, from the activity's stored OV prices. */
 function modesOf(a: RawActivity): ModePrices {
   const m: ModePrices = {};
-  if (ticketOnlyAllowed(a.tourType)) m.direct = aed(a.from);
+  const kind = sellKind(a.tourType);
+  if (kind !== 'tour') m.direct = aed(a.from);
+  if (kind === 'ticket') return m;
   if (a.sicFrom) m.sic = aed(a.from + a.sicFrom);
   if (a.pvtFrom) {
     m.pvt = aed(a.from + a.pvtFrom / 2);
     m.pvtCar = aed(a.pvtFrom);
   }
-  if (!m.direct && !m.sic && !m.pvt) m.direct = aed(a.from); // a tour without linked transfers: sell what Bubble has
   return m;
 }
 
@@ -119,7 +125,7 @@ export const rawActivities = (env: Env) =>
   cached('bubble_activities', {}, async () => {
     const r = await callBubble<{ activities?: RawActivity[] }>(env, 'ov_activities_list', {});
     // No current rate = no price: keep it off the site (Bubble's refresh sets 0 when nothing is valid).
-    return (r?.activities ?? []).filter((a) => a?.id && a.name && Number(a.from) > 0);
+    return (r?.activities ?? []).filter((a) => a?.id && a.name && Number(a.from) > 0 && (sellKind(a.tourType) !== 'tour' || Number(a.sicFrom) > 0 || Number(a.pvtFrom) > 0));
   });
 
 const rawDetail = (env: Env, id: string) =>
@@ -206,9 +212,10 @@ export async function liveActivity(env: Env, slug: string): Promise<ActivityDeta
 
   const options: ActivityOption[] = [...groups.entries()].map(([id, rs]) => {
     const cheapest = rs.reduce((m, r) => (r.adult < m.adult ? r : m), rs[0]);
-    const { sic, pvt } = tablesFor(cheapest);
+    const kind = sellKind(a.tourType);
+    const { sic, pvt } = kind === 'ticket' ? { sic: {}, pvt: {} } : tablesFor(cheapest);
     const modes: GetThere[] = [];
-    if (ticketOnlyAllowed(a.tourType) || (!Object.keys(sic).length && !Object.keys(pvt).length)) modes.push('direct');
+    if (kind !== 'tour') modes.push('direct');
     if (Object.keys(sic).length) modes.push('sic');
     if (Object.keys(pvt).length) modes.push('pvt');
     return {
@@ -234,6 +241,9 @@ export async function liveActivity(env: Env, slug: string): Promise<ActivityDeta
   const defaultAreaId = (pickupAreas.find((x) => /^bur dubai$/i.test(x.name)) ?? pickupAreas.find((x) => /^deira$/i.test(x.name))
     ?? pickupAreas.find((x) => /bur dubai|deira/i.test(x.name)) ?? pickupAreas[0])?.id;
 
+  const sellable = options.filter((o) => o.modes?.length);
+  if (!sellable.length) return null; // e.g. a tour with no transfer set up for any pickup area
+  options.splice(0, options.length, ...sellable);
   const first = rates[0];
   const refundable = rates.some((r) => /^refund/i.test(r.cancelPolicy));
   const cancelHours = Math.max(1, ...rates.filter((r) => /^refund/i.test(r.cancelPolicy)).map((r) => r.cancelDays || 1)) * 24;
