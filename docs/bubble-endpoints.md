@@ -178,3 +178,16 @@ Asks Nomod for the checkout status. If paid (first time only): file paid, Query 
 - 30 Nov: forms wired (activity cqNyM/cqNyN, rate cqNyO–cqNyR; defaults OlaVoyage.ae + ClickUrTrip.com + Offline when empty).
   One-time fill `ov-fill-selling-channels` (cqNyh): rates with Show Online → 3 channels, others → Offline; activities with any
   Show Online rate → 3 channels, others → Offline; only fills empty ones. Ran on test 30 Nov; **run once on live after deploy**.
+
+## Activity times (Dec 2026)
+- New fields: Activity **SIC Pickup Times**, **SIC Return Times**; Activity Rates **SIC Pickup Times**, **SIC Return Times** (list of Slot).
+  On the forms: activity form "Multidropdown SIC Pickup/Return Times" (cqOFf/cqOFh), rate form "Multidropdown Rate SIC Pickup/Return Times" (cqOFj/cqOFl), saved by cqNyM/cqNyN and cqNyO–cqNyR.
+- Rule: a rate with no times uses the activity's times (the default). Shared transfer guests pick a pickup and a return time from these.
+- Opening hours come from the activity's **Operations Details** (Time Start / Time End valid on the date).
+  Private transfer pickup: from opening until 2 h before closing, every 30 min (08:00–18:00 when no hours); with an entry slot, at least 1 h before it.
+  Ticket only, no slot: start = opening, end = closing. With a slot: start = slot, end = slot + Duration.
+- `ov_activity_detail` (cqNlC) now returns `sicPickup`, `sicReturn`, `periods` (activity) and `sicPickup`, `sicReturn` (rate).
+- `ov_booking_add_item` (cqNls) new params `end_time` (date) and `slot` (Slot display, e.g. "10:00"): cqOFd sets Check-out, cqOFe sets the line's Slot.
+- `transfer_legs` (cqNyp SIC / cqNyq PVT): when 2 (one-way rate used both ways, attractions only), the transfer cost is added again.
+- Tour Combos use **Tour** transfer rates (cqNlh searches the service type by the first word of the Tour Type).
+  The site also works out a tour's "from" transfer price from the search when no transfer is linked to its rates, and ignores searched transfers when the activity has no Area.
