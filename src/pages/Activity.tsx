@@ -88,6 +88,8 @@ function BookingCard({ a, choice, setPax, onChangeOption }: { a: ActivityDetail;
   const minPax = est.minPax;
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
+  const [pickupTime, setPickupTime] = useState('');
+  const [returnTime, setReturnTime] = useState('');
   const [quote, setQuote] = useState<ActivityQuote | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -107,15 +109,23 @@ function BookingCard({ a, choice, setPax, onChangeOption }: { a: ActivityDetail;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   useEffect(() => setTime(''), [date, optionId]);
+  useEffect(() => {
+    setPickupTime('');
+    setReturnTime('');
+  }, [date, optionId, mode, time]);
 
   const n = pax.adults + pax.children;
-  const needsTime = option.timed && (quote?.slots.length ?? 0) > 0;
-  const ready = !!quote?.available && (!needsTime || !!time) && (!needsArea || !!areaId);
+  const needsTime = (quote?.slots.length ?? 0) > 0;
+  // Private: pickup at least 1 h before the entry time when there is one.
+  const pickups = (quote?.pickupTimes ?? []).filter((t) => !(mode === 'pvt' && time && toMin(t) > toMin(time) - 60));
+  const needsPickup = (quote?.pickupTimes?.length ?? 0) > 0;
+  const needsReturn = (quote?.returnTimes?.length ?? 0) > 0;
+  const ready = !!quote?.available && (!needsTime || !!time) && (!needsPickup || !!pickupTime) && (!needsReturn || !!returnTime) && (!needsArea || !!areaId);
   const addItem = () => {
     if (!quote) return null;
     const how = mode === 'direct' ? 'Ticket only' : `${mode === 'sic' ? 'Shared transfer' : `Private ${quote.vehicle ?? 'car'}`}${area ? ` from ${area.name}` : ''}`;
     return cart.add({
-      kind: 'activity', refId: a.id, title: a.name, image: a.image, url: `/things-to-do/${a.citySlug}/${a.slug}?transfer=${mode}`, date, time: time || undefined,
+      kind: 'activity', refId: a.id, title: a.name, image: a.image, url: `/things-to-do/${a.citySlug}/${a.slug}?transfer=${mode}`, date, time: time || undefined, pickupTime: pickupTime || undefined, returnTime: returnTime || undefined,
       optionId: option.id, optionName: option.name, transferId: mode, transferName: how, areaId: needsArea ? areaId : undefined, areaName: needsArea ? area?.name : undefined,
       pax, shownPrice: { amount: quote.total, currency: quote.currency },
     });
@@ -154,20 +164,13 @@ function BookingCard({ a, choice, setPax, onChangeOption }: { a: ActivityDetail;
         </div>
         {quote && !quote.available && <p className="rounded-xl bg-warn-soft px-3 py-2 text-sm text-warn">{quote.note}</p>}
         {err && <p className="rounded-xl bg-warn-soft px-3 py-2 text-sm text-warn">{err}</p>}
-        {needsTime && (
-          <div className="flex flex-col gap-1.5">
-            <small className="text-xs text-muted">Time</small>
-            <div className="flex flex-wrap gap-1.5">
-              {quote!.slots.map((s) => (
-                <button key={s.time} type="button" disabled={s.soldOut} onClick={() => setTime(s.time)} aria-pressed={time === s.time}
-                  className={cn('rounded-[9px] border px-3 py-1.5 text-[13px] font-semibold', s.soldOut ? 'border-line text-[#b9c0bb] line-through' : time === s.time ? 'border-char bg-char text-white' : 'border-line')}>
-                  {s.time}
-                  {s.left ? <small className={cn('block text-[10.5px] font-medium', time === s.time ? 'text-lime' : 'text-sale')}>{s.left} left</small> : null}
-                </button>
-              ))}
-            </div>
-          </div>
+        {needsTime && <TimeChips label={mode === 'direct' ? 'Time' : 'Entry time'} options={quote!.slots} value={time} onChange={setTime} />}
+        {needsPickup && (!needsTime || mode !== 'pvt' || !!time) && (
+          pickups.length ? <TimeChips label="Pickup time" options={pickups.map((t) => ({ time: t }))} value={pickupTime} onChange={setPickupTime} />
+            : <p className="rounded-xl bg-warn-soft px-3 py-2 text-sm text-warn">No private pickup fits this entry time. Please pick a later time.</p>
         )}
+        {needsReturn && <TimeChips label="Return time" options={quote!.returnTimes!.map((t) => ({ time: t }))} value={returnTime} onChange={setReturnTime} />}
+        {quote?.available && mode === 'direct' && !needsTime && quote.hours && <small className="-mt-1 text-xs text-muted">Open {quote.hours.open}–{quote.hours.close} on this day. Visit any time in those hours.</small>}
         {busy && (
           <p role="status" className="flex items-center justify-center gap-2 rounded-xl bg-lime-soft px-3 py-2 text-sm font-semibold text-lime-d"><Loader2 className="size-4 animate-spin" />Updating price…</p>
         )}
@@ -397,3 +400,22 @@ export default function Activity() {
   );
 }
 
+
+const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+
+function TimeChips({ label, options, value, onChange }: { label: string; options: { time: string; left?: number; soldOut?: boolean }[]; value: string; onChange: (v: string) => void }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <small className="text-xs text-muted">{label}</small>
+      <div className="flex flex-wrap gap-1.5">
+        {options.map((s) => (
+          <button key={s.time} type="button" disabled={s.soldOut} onClick={() => onChange(s.time)} aria-pressed={value === s.time}
+            className={cn('rounded-[9px] border px-3 py-1.5 text-[13px] font-semibold', s.soldOut ? 'border-line text-[#b9c0bb] line-through' : value === s.time ? 'border-char bg-char text-white' : 'border-line')}>
+            {s.time}
+            {s.left ? <small className={cn('block text-[10.5px] font-medium', value === s.time ? 'text-lime' : 'text-sale')}>{s.left} left</small> : null}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}

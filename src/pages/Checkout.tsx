@@ -41,7 +41,7 @@ function itemLine(i: CartItem) {
     };
   }
   if (i.kind === 'package') return { title: i.title, sub: `From ${fmtDay(i.date)} · ${i.optionName} · ${paxText(i.pax)}` };
-  return { title: i.title, sub: [fmtDay(i.date), i.time, i.optionName, i.transferName, paxText(i.pax)].filter(Boolean).join(' · ') };
+  return { title: i.title, sub: [fmtDay(i.date), i.time, i.pickupTime ? `pickup ${i.pickupTime}` : '', i.returnTime ? `return ${i.returnTime}` : '', i.optionName, i.transferName, paxText(i.pax)].filter(Boolean).join(' · ') };
 }
 
 export function Summary({ items, price, loading, coupon, setCoupon, onRemove, children }: {

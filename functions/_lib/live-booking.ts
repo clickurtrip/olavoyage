@@ -6,10 +6,10 @@
 //                       (confirmed file, receipt in the "Nomod" ledger, invoice, tickets). Called from the return page
 //                       and from Nomod's webhook; a database lock makes sure only one call confirms.
 // The site keeps its own copy of each booking (D1) for "My bookings" and the guest's emails.
-import type { Booking, BookingItem, CartItem, GuestDetails } from '../../shared/types';
+import type { ActivityQuote, Booking, BookingItem, CartItem, GuestDetails } from '../../shared/types';
 import { BubbleError, callBubble } from './bubble';
 import type { D1Like, Env } from './env';
-import { quoteWithBook, type BookLine } from './live-activities';
+import { checkTimes, quoteWithBook, serviceTimes, type BookLine } from './live-activities';
 
 const TABLE = `CREATE TABLE IF NOT EXISTS ov_bookings (
   id TEXT PRIMARY KEY, uid TEXT NOT NULL, email TEXT NOT NULL, quote_id TEXT NOT NULL, checkouts TEXT NOT NULL DEFAULT '[]',
@@ -55,13 +55,14 @@ export async function liveBookingCreate(
     return { error: 'Transfers and holiday packages can be booked online soon. For now please message us on WhatsApp for those.' };
 
   // Price every line again on the server (never trust the browser) and collect what ClickUrTrip needs.
-  const lines: { item: CartItem; book: BookLine; total: number }[] = [];
+  const lines: { item: CartItem; q: ActivityQuote; book: BookLine; total: number }[] = [];
   for (const i of p.items) {
     const r = await quoteWithBook(env, { activityId: i.refId, optionId: i.optionId ?? '', transferId: i.transferId ?? 'direct', areaId: i.areaId, date: i.date, ...i.pax });
     if (!r?.q.available || !r.book) return { error: `${i.title}: ${r?.q.note ?? 'not available any more.'}` };
-    if (r.q.slots.length && i.time && !r.q.slots.some((s) => s.time === i.time)) return { error: `${i.title}: ${i.time} is not available any more. Please pick another time.` };
+    const bad = checkTimes(r.q, i);
+    if (bad) return { error: `${i.title}: ${bad}` };
     const b = r.book;
-    lines.push({ item: i, book: b, total: r2(b.adultSell * b.adults + b.childSell * b.children) });
+    lines.push({ item: i, q: r.q, book: b, total: r2(b.adultSell * b.adults + b.childSell * b.children) });
   }
 
   const dates = p.items.map((i) => i.date).sort();
@@ -77,10 +78,13 @@ export async function liveBookingCreate(
 
   const items: BookingItem[] = [];
   let n = 0;
-  for (const { item: i, book: b, total } of lines) {
+  for (const { item: i, q, book: b, total } of lines) {
     const gi = g.items[i.key] ?? {};
+    const st = serviceTimes(q, i);
     const note = [
       i.time ? `Time: ${i.time}` : '',
+      i.pickupTime ? `Pickup time: ${i.pickupTime}` : '',
+      i.returnTime ? `Return time: ${i.returnTime}` : '',
       gi.pickup ? `Pickup: ${gi.pickup}${gi.pickupPlaceId && gi.pickupLat != null ? ` (map ${gi.pickupLat.toFixed(5)},${gi.pickupLng?.toFixed(5)})` : ''}` : '',
       gi.flight ? `Flight: ${gi.flight}` : '',
     ].filter(Boolean).join('\n');
@@ -91,7 +95,9 @@ export async function liveBookingCreate(
       adult_sell: b.adultSell, child_sell: b.childSell,
       pickup_location: gi.pickupId && !gi.pickupId.startsWith('loc_') ? gi.pickupId : undefined, pickup_note: note,
       // ClickUrTrip shows times as India-time clock readings (like its dates), so 10:00 is sent as 10:00+05:30.
-      start_time: i.time && /^\d{2}:\d{2}$/.test(i.time) ? `${i.date}T${i.time}:00+05:30` : undefined,
+      start_time: st.start ? `${i.date}T${st.start}:00+05:30` : undefined,
+      end_time: st.end ? `${i.date}T${st.end}:00+05:30` : undefined,
+      slot: st.slot,
     });
     if (!r?.lineId) return { error: "We couldn't add every item to your booking. Please try again." };
     n += 1;

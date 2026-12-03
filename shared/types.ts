@@ -166,6 +166,12 @@ export type ActivityQuote = {
   country?: CountryCode;
   /** The car chosen for a private transfer, e.g. "7 Seater Van". */
   vehicle?: string;
+  /** Pickup times the guest chooses from (shared: set by staff; private: the possible window). */
+  pickupTimes?: string[];
+  /** Shared transfer return times the guest chooses from. */
+  returnTimes?: string[];
+  /** Opening hours on that date (local clock), when ClickUrTrip has them. */
+  hours?: { open: string; close: string };
 };
 
 // ---------- Transfers ----------
@@ -319,7 +325,10 @@ export type CartItem = {
   image: string;
   url: string;
   date: string;
+  /** Activity: the time slot (entry time), when the option has slots. */
   time?: string;
+  /** Activity with a transfer: chosen pickup time (and return time for shared transfers, in returnTime). */
+  pickupTime?: string;
   /** Activity: option + transfer choice. */
   optionId?: string;
   optionName?: string;

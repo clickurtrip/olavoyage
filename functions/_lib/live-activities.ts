@@ -20,7 +20,7 @@ type RawRate = {
   id: string; optionId: string; option: string; transfer: string; adult: number; child: number; was: number; private: boolean;
   inclusions: string[]; exclusions: string[]; slots: string[]; cancelDays: number; cancelPolicy: string;
   validFrom: string; validTo: string; minPax: number; maxPax: number; note: string; bookBefore?: number;
-  transferRates?: string[]; vehicles?: string[];
+  transferRates?: string[]; vehicles?: string[]; sicPickup?: string[]; sicReturn?: string[];
 };
 type RawActivity = {
   id: string; slug: string; name: string; city: string; countryCode: string; image: string; duration: string; from: number; was: number; tourType: string;
@@ -30,6 +30,9 @@ type RawActivity = {
   description?: string; gallery?: string[]; childAge?: number; infantAge?: number; childAllowed?: boolean; infantAllowed?: boolean;
   minPax?: number; maxPax?: number; slot?: boolean; operationalFrom?: string; operationalTill?: string; faqs?: { q: string; a: string }[];
   areaId?: string; cityId?: string; vehiclesAllowed?: string[]; rates?: RawRate[];
+  sicPickup?: string[]; sicReturn?: string[];
+  /** Opening hours by date range (ClickUrTrip "Operations Details"). */
+  periods?: { from: string; till: string; start: string; end: string; deleted?: boolean }[];
 };
 type RawVehicle = { id: string; name: string; pax: number; paxBags: number; bags: number };
 type RawTransfer = {
@@ -424,6 +427,7 @@ export async function quoteWithBook(env: Env, p: QuoteIn): Promise<{ q: Activity
 
   const total = r2(lines.reduce((s, l) => s + l.amount, 0));
   const slots = (rate.slots ?? []).map((time) => ({ time }));
+  const t = timesFor(a, rate, mode, date);
   const refundable = /^refund/i.test(rate.cancelPolicy);
   const hours = Math.max(1, rate.cancelDays || 1) * 24;
   const offset = c === 'KE' ? '+03:00' : '+04:00';
@@ -435,10 +439,63 @@ export async function quoteWithBook(env: Env, p: QuoteIn): Promise<{ q: Activity
     total,
     wasTotal: was > total ? was : undefined,
     vehicle,
+    ...t,
     freeCancelUntil: refundable ? new Date(Date.parse(`${date}T${start}:00${offset}`) - hours * 3600_000).toISOString() : undefined,
     freeCancelHours: refundable ? hours : undefined,
   };
   return { q, book };
+}
+
+const HHMM = /^\d{2}:\d{2}$/;
+const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+const toHHMM = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+const times = (l?: string[]) => [...new Set((l ?? []).filter((x) => HHMM.test(x)))].sort();
+
+/**
+ * Times for an option on a date (your rules):
+ * - Opening hours come from the activity's Operations Details valid on that date.
+ * - Shared transfer: pickup / return times from the rate, or the activity's default list when the rate has none.
+ * - Private transfer: pickup from opening until 2 h before closing (1 h drive + 1 h visit), every 30 min.
+ *   With a time slot, the pickup must be at least 1 h before the slot (checked when booking).
+ */
+function timesFor(a: RawActivity, rate: RawRate, mode: GetThere, date: string): Pick<ActivityQuote, 'pickupTimes' | 'returnTimes' | 'hours'> {
+  const p = (a.periods ?? []).find((x) => !x.deleted && HHMM.test(x.start) && HHMM.test(x.end) && validOn(x.from, x.till, date));
+  const hours = p ? { open: p.start, close: p.end } : undefined;
+  if (mode === 'sic') {
+    const pick = times(rate.sicPickup).length ? times(rate.sicPickup) : times(a.sicPickup);
+    const back = times(rate.sicReturn).length ? times(rate.sicReturn) : times(a.sicReturn);
+    return { hours, pickupTimes: pick.length ? pick : undefined, returnTimes: back.length ? back : undefined };
+  }
+  if (mode === 'pvt') {
+    const open = hours && hours.open !== '00:00' ? toMin(hours.open) : 8 * 60;
+    let close = hours && hours.close !== '00:00' ? toMin(hours.close) : 20 * 60;
+    if (close <= open) close += 24 * 60;
+    const last = Math.max(open, Math.min(close - 120, 23 * 60 + 30));
+    const out: string[] = [];
+    for (let m = open; m <= last; m += 30) out.push(toHHMM(m));
+    return { hours, pickupTimes: out };
+  }
+  return { hours };
+}
+
+/** Checks the guest's times against the quote. Returns a message, or null when fine. */
+export function checkTimes(q: ActivityQuote, i: { time?: string; pickupTime?: string; returnTime?: string }): string | null {
+  if (q.slots.length && !i.time) return 'Please pick a time.';
+  if (q.slots.length && i.time && !q.slots.some((s) => s.time === i.time)) return `${i.time} is not available any more. Please pick another time.`;
+  if (q.pickupTimes?.length) {
+    if (!i.pickupTime || !q.pickupTimes.includes(i.pickupTime)) return 'Please pick a pickup time.';
+    if (q.transferId === 'pvt' && i.time && toMin(i.pickupTime) > toMin(i.time) - 60) return 'The pickup must be at least 1 hour before your entry time.';
+  }
+  if (q.returnTimes?.length && (!i.returnTime || !q.returnTimes.includes(i.returnTime))) return 'Please pick a return time.';
+  return null;
+}
+
+/** Start, end and slot to save on the ClickUrTrip line (local clock readings; null when ClickUrTrip works them out). */
+export function serviceTimes(q: ActivityQuote, i: { time?: string; pickupTime?: string; returnTime?: string }) {
+  const slot = i.time && q.slots.some((s) => s.time === i.time) ? i.time : undefined;
+  const start = i.pickupTime || slot || (q.transferId === 'direct' ? q.hours?.open : undefined);
+  const end = q.transferId === 'sic' ? i.returnTime : q.transferId === 'direct' && !slot ? q.hours?.close : undefined;
+  return { slot, start, end: end && start && toMin(end) > toMin(start) ? end : undefined };
 }
 
 /** Prices one activity cart line with the live quote (used by cart_price and booking_create while those run on the site). */
@@ -447,7 +504,8 @@ export async function livePriceActivity(env: Env, i: CartItem): Promise<PricedIt
   const q = await liveActivityQuote(env, { activityId: i.refId, optionId: i.optionId ?? '', transferId: i.transferId ?? 'direct', areaId: i.areaId, date: i.date, ...i.pax });
   if (!q) return { key: i.key, error: 'This tour is no longer available.', needs };
   if (!q.available) return { key: i.key, error: q.note ?? 'Not available on this date.', needs };
-  if (q.slots.length && i.time && !q.slots.some((s) => s.time === i.time)) return { key: i.key, error: `${i.time} is not available any more. Please pick another time.`, needs };
+  const bad = checkTimes(q, i);
+  if (bad) return { key: i.key, error: bad, needs };
   if (q.transferId !== 'direct') needs.push('pickup');
   return { key: i.key, price: { amount: q.total, currency: q.currency }, needs };
 }
