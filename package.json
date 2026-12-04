@@ -12,12 +12,12 @@
     "cf:dev": "npm run build && wrangler dev"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.17.0",
     "@radix-ui/react-slot": "^1.5.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "fflate": "^0.8.2",
     "lucide-react": "^1.75.0",
+    "openai": "^7.69.0",
     "pdfjs-dist": "^5.4.624",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

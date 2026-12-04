@@ -443,7 +443,7 @@ export async function handle(request: Request, env: Env): Promise<Response> {
       ok: true, version: API_VERSION, mode: useMock(env) ? 'mock' : 'bubble', bubbleEndpoints: [...BUBBLE_LIVE],
       settings: {
         BUBBLE_API_BASE: !!env.BUBBLE_API_BASE, BUBBLE_API_TOKEN: !!env.BUBBLE_API_TOKEN, SESSION_SECRET: !!env.SESSION_SECRET,
-        ADMIN_DB: !!env.ADMIN_DB, ZEPTOMAIL_TOKEN: !!env.ZEPTOMAIL_TOKEN, NOMOD_WEBHOOK_KEY: !!env.NOMOD_WEBHOOK_KEY, GOOGLE_MAPS_API_KEY: !!env.GOOGLE_MAPS_API_KEY, ANTHROPIC_API_KEY: !!env.ANTHROPIC_API_KEY, USE_MOCK: env.USE_MOCK === '1',
+        ADMIN_DB: !!env.ADMIN_DB, ZEPTOMAIL_TOKEN: !!env.ZEPTOMAIL_TOKEN, NOMOD_WEBHOOK_KEY: !!env.NOMOD_WEBHOOK_KEY, GOOGLE_MAPS_API_KEY: !!env.GOOGLE_MAPS_API_KEY, OPENAI_API_KEY: !!env.OPENAI_API_KEY, USE_MOCK: env.USE_MOCK === '1',
       },
     });
 

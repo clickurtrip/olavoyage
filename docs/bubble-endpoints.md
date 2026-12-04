@@ -194,6 +194,6 @@ Asks Nomod for the checkout status. If paid (first time only): file paid, Query 
 
 ## Chat assistant (Dec 2026)
 - `POST /api/chat` `{ messages: [{role, content}], page }` → `{ reply }`. Code: `functions/_lib/chat.ts`, widget `src/components/ChatWidget.tsx`.
-- Claude (claude-opus-5-5, low effort, server-side refusal fallback) with tools: list_destinations, search_activities, get_activity, quote_activity (same data as the pages, read through the Worker, never Bubble directly) and save_enquiry (D1 table `chat_enquiries` + email to bookings@olavoyage.ae).
+- OpenAI Chat Completions (default gpt-5.4-mini, low reasoning effort) with tools: list_destinations, search_activities, get_activity, quote_activity (same data as the pages, read through the Worker, never Bubble directly) and save_enquiry (D1 table `chat_enquiries` + email to bookings@olavoyage.ae).
 - Brand rule: speaks only as Ola Voyage; any "ClickUrTrip" in data or replies is replaced. B2B/agents are helped and their details saved as kind "b2b".
-- Secrets/vars in Cloudflare: `ANTHROPIC_API_KEY` (required), optional `CHAT_MODEL`, `CHAT_DAILY_LIMIT` (default 1500 messages/day), `CHAT_ENQUIRY_EMAIL`. Limit: 25 messages per visitor per 10 min.
+- Secrets/vars in Cloudflare: `OPENAI_API_KEY` (required), optional `CHAT_MODEL` (any OpenAI chat model id), `CHAT_DAILY_LIMIT` (default 1500 messages/day), `CHAT_ENQUIRY_EMAIL`. Limit: 25 messages per visitor per 10 min.
