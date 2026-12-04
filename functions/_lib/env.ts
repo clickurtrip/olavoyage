@@ -20,6 +20,14 @@ export interface Env {
   NOMOD_WEBHOOK_KEY?: string;
   /** Google Maps Places API key (pickup hotel search when a hotel isn't in ClickUrTrip's list). Secret. */
   GOOGLE_MAPS_API_KEY?: string;
+  /** Claude API key for the chat assistant (/api/chat). Secret. Without it the chat points guests to WhatsApp. */
+  ANTHROPIC_API_KEY?: string;
+  /** Optional: model for the chat assistant (default claude-opus-5-5). */
+  CHAT_MODEL?: string;
+  /** Optional: most chat messages per day for the whole site (default 1500). */
+  CHAT_DAILY_LIMIT?: string;
+  /** Optional: where chat enquiries are emailed (default bookings@olavoyage.ae). */
+  CHAT_ENQUIRY_EMAIL?: string;
   /** Cloudflare D1 database for the admin panel (SEO, tracking, redirects). */
   ADMIN_DB?: D1Like;
   /** "1" forces the mock API even when Bubble settings exist. */

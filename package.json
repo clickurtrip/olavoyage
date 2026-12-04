@@ -12,6 +12,7 @@
     "cf:dev": "npm run build && wrangler dev"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
     "@radix-ui/react-slot": "^1.5.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

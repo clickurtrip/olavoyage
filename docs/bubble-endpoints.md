@@ -191,3 +191,9 @@ Asks Nomod for the checkout status. If paid (first time only): file paid, Query 
 - `transfer_legs` (cqNyp SIC / cqNyq PVT): when 2 (one-way rate used both ways, attractions only), the transfer cost is added again.
 - Tour Combos use **Tour** transfer rates (cqNlh searches the service type by the first word of the Tour Type).
   The site also works out a tour's "from" transfer price from the search when no transfer is linked to its rates, and ignores searched transfers when the activity has no Area.
+
+## Chat assistant (Dec 2026)
+- `POST /api/chat` `{ messages: [{role, content}], page }` → `{ reply }`. Code: `functions/_lib/chat.ts`, widget `src/components/ChatWidget.tsx`.
+- Claude (claude-opus-5-5, low effort, server-side refusal fallback) with tools: list_destinations, search_activities, get_activity, quote_activity (same data as the pages, read through the Worker, never Bubble directly) and save_enquiry (D1 table `chat_enquiries` + email to bookings@olavoyage.ae).
+- Brand rule: speaks only as Ola Voyage; any "ClickUrTrip" in data or replies is replaced. B2B/agents are helped and their details saved as kind "b2b".
+- Secrets/vars in Cloudflare: `ANTHROPIC_API_KEY` (required), optional `CHAT_MODEL`, `CHAT_DAILY_LIMIT` (default 1500 messages/day), `CHAT_ENQUIRY_EMAIL`. Limit: 25 messages per visitor per 10 min.

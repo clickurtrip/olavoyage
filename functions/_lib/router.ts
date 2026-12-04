@@ -18,6 +18,7 @@ import { clearSessionCookie, clearWhoCookie, createSessionCookie, readSession, w
 import { canSend, clearChallengeCookie, createChallenge, verifyChallenge } from './otp';
 import { bookingEmail, MailError, otpEmail, sendMail } from './mailer';
 import { saveLead } from './admin/store';
+import { chat } from './chat';
 import { checkPickups, livePickupLocations, placeResolve, placeSearch } from './pickup';
 import { isBookingRef, liveBookingCreate, liveBookingDetail, liveBookingsList, livePaymentLink, livePaymentVerify } from './live-booking';
 
@@ -136,6 +137,16 @@ const PUBLIC_CACHED: Record<string, Handler> = {
 // ---------- Public, live (prices and availability change) ----------
 
 const PUBLIC: Record<string, Handler> = {
+  /** Chat assistant: answers with the same data the pages use (never ClickUrTrip names). */
+  chat: async (ctx) =>
+    chat(ctx.env, ctx.params, ctx.request, async (endpoint, params) => {
+      const h = PUBLIC_CACHED[endpoint] ?? (endpoint === 'activity_quote' ? PUBLIC.activity_quote : undefined);
+      if (!h) throw new Error(`chat cannot use ${endpoint}`);
+      const r = await h({ ...ctx, params, uid: null, session: null, mock: useMock(ctx.env) || !BUBBLE_LIVE.has(endpoint) });
+      if (isResponse(r)) return r.ok ? r.json() : null;
+      return r;
+    }),
+
   activity_quote: async ({ env, params }) => {
     const p = {
       activityId: str(params.activityId), optionId: str(params.optionId), transferId: str(params.transferId), areaId: str(params.areaId), date: str(params.date),
@@ -432,7 +443,7 @@ export async function handle(request: Request, env: Env): Promise<Response> {
       ok: true, version: API_VERSION, mode: useMock(env) ? 'mock' : 'bubble', bubbleEndpoints: [...BUBBLE_LIVE],
       settings: {
         BUBBLE_API_BASE: !!env.BUBBLE_API_BASE, BUBBLE_API_TOKEN: !!env.BUBBLE_API_TOKEN, SESSION_SECRET: !!env.SESSION_SECRET,
-        ADMIN_DB: !!env.ADMIN_DB, ZEPTOMAIL_TOKEN: !!env.ZEPTOMAIL_TOKEN, NOMOD_WEBHOOK_KEY: !!env.NOMOD_WEBHOOK_KEY, GOOGLE_MAPS_API_KEY: !!env.GOOGLE_MAPS_API_KEY, USE_MOCK: env.USE_MOCK === '1',
+        ADMIN_DB: !!env.ADMIN_DB, ZEPTOMAIL_TOKEN: !!env.ZEPTOMAIL_TOKEN, NOMOD_WEBHOOK_KEY: !!env.NOMOD_WEBHOOK_KEY, GOOGLE_MAPS_API_KEY: !!env.GOOGLE_MAPS_API_KEY, ANTHROPIC_API_KEY: !!env.ANTHROPIC_API_KEY, USE_MOCK: env.USE_MOCK === '1',
       },
     });
 

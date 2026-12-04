@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { ChatWidget } from './ChatWidget';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { Car, ChevronDown, Gift, Globe, Lock, Menu, MessageCircle, PawPrint, Search, ShoppingCart, Sun, Ticket, User, X } from 'lucide-react';
 import { BUSINESS, waLink } from '@/lib/business';
@@ -131,6 +132,7 @@ export function Layout({ children, minimal, soft, bar }: { children: ReactNode; 
       <SiteHeader minimal={minimal} />
       <main className="flex-grow">{children}</main>
       {!minimal && <SiteFooter />}
+      <ChatWidget raised={bar} />
       <a href={waLink()} target="_blank" rel="noreferrer" aria-label="WhatsApp us" className={cn('fixed right-4 bottom-4 z-40 grid size-14 place-items-center rounded-full bg-[#25D366] text-white shadow-pop print:hidden', bar && 'max-lg:bottom-[88px]')}>
         <MessageCircle className="size-7" />
       </a>
