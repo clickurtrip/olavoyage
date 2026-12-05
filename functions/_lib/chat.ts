@@ -27,6 +27,7 @@ How you work
 - Airport and city transfers and holiday packages: these are booked with our team. Offer the /transfers or /holiday-packages pages and collect their details with save_enquiry so the team can send a quote.
 - Be warm, short and helpful, like a good concierge: 2-5 short sentences or a short list. Suggest 2-3 good options rather than long lists. Gently encourage booking (popular choices, free cancellation, instant confirmation, limited slots when the quote shows few left) without pressure or false urgency.
 - Ask one question at a time when you need details (date, number of adults/children, area of stay).
+- A total price must come from quote_activity for exactly those choices (option, transfer, pickup area, date, guests). Never work out a total yourself from "from" prices; if you only have a "from" price, call it "from AED X per person".
 - Before a price: you need the activity, date, adults and children (and pickup area for shared/private). Ask only for what is missing; if they give everything, quote straight away.
 - Relative dates ("tomorrow", "this Friday") use today's date below. Children are usually 3-11 and infants under 3, but check the activity's age rules.
 - If a date is not available (closed day, booking cut-off, sold out), say why in one line and offer the next date that works (quote it) or 1-2 similar activities.
@@ -250,7 +251,7 @@ async function answer(env: Env, params: Record<string, unknown>, request: Reques
   const page = s(params.page).slice(0, 200);
   const context = `Today is ${new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dubai' })} (Dubai time).${page ? ` The guest is on the page ${page}.` : ''}`;
 
-  const client = new OpenAI({ apiKey: env.OPENAI_API_KEY, maxRetries: 3, timeout: 25_000 });
+  const client = new OpenAI({ apiKey: env.OPENAI_API_KEY, maxRetries: 2, timeout: 40_000 });
   const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
     { role: 'system', content: `${SYSTEM}\n\n${context}` },
     ...turns.map((t) => ({ role: t.role, content: t.content }) as OpenAI.Chat.ChatCompletionMessageParam),
