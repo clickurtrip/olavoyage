@@ -279,7 +279,7 @@ export async function chat(env: Env, params: Record<string, unknown>, request: R
   } catch (e) {
     if (e instanceof OpenAI.APIError) {
       console.error('chat api error', e.status, e.message);
-      return { reply: busy, code: `openai_${e.status ?? 'x'}_${e.code ?? e.type ?? ''}` };
+      return { reply: busy, code: `openai_${e.status ?? 'x'}_${e.code ?? e.type ?? ''}: ${String(e.message).slice(0, 160)}` };
     }
     console.error('chat error', e);
     return { reply: busy, code: 'error' };
