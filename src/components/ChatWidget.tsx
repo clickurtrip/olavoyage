@@ -1,7 +1,7 @@
 // "Chat with Ola": the site's assistant. Messages go to /api/chat; the conversation is kept for the browser tab only.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Bot, Send, X } from 'lucide-react';
+import { Bot, RotateCcw, Send, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 type Turn = { role: 'user' | 'assistant'; content: string };
@@ -18,7 +18,7 @@ const load = (): Turn[] => {
   }
 };
 
-/** Renders **bold**, [links](/path) and line breaks. Only site paths and WhatsApp links become links. */
+/** Renders **bold**, [links](/path) and line breaks. Only site paths become links. */
 function Rich({ text }: { text: string }) {
   const out: ReactNode[] = [];
   text.split('\n').forEach((line, li) => {
@@ -33,8 +33,7 @@ function Rich({ text }: { text: string }) {
       else {
         const href = m[2].replace(/^https?:\/\/(www\.)?olavoyage\.ae/, '') || '/';
         if (href.startsWith('/') && !href.startsWith('//')) out.push(<Link key={k} to={href} className="font-semibold text-lime-d underline">{m[1]}</Link>);
-        else if (/^https:\/\/wa\.me\//.test(href)) out.push(<a key={k} href={href} target="_blank" rel="noreferrer" className="font-semibold text-lime-d underline">{m[1]}</a>);
-        else out.push(m[1]);
+                else out.push(m[1]);
       }
       last = m.index + m[0].length;
     }
@@ -67,10 +66,10 @@ export function ChatWidget({ raised }: { raised?: boolean }) {
       const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ messages: next.filter((t) => t !== HELLO).slice(-20), page: pathname }),
+        body: JSON.stringify({ messages: next.filter((t) => t.content !== HELLO.content).slice(-20), page: pathname }),
       });
       const data = await res.json().catch(() => ({}));
-      setTurns([...next, { role: 'assistant', content: data.reply || 'Sorry, something went wrong. Please try again or WhatsApp us.' }]);
+      setTurns([...next, { role: 'assistant', content: data.reply || 'Sorry, something went wrong. Please try again.' }]);
     } catch {
       setTurns([...next, { role: 'assistant', content: 'You seem to be offline. Please try again.' }]);
     } finally {
@@ -88,6 +87,9 @@ export function ChatWidget({ raised }: { raised?: boolean }) {
               <div className="font-semibold">Ola · Ola Voyage</div>
               <div className="text-xs opacity-80">Travel assistant · replies instantly</div>
             </div>
+            {turns.length > 1 && (
+              <button type="button" aria-label="New chat" title="New chat" disabled={busy} onClick={() => { setTurns([HELLO]); setText(''); }} className="flex items-center gap-1 rounded-full px-2 py-1 text-xs hover:bg-white/15"><RotateCcw className="size-4" />New chat</button>
+            )}
             <button type="button" aria-label="Close chat" onClick={() => setOpen(false)} className="rounded-full p-1 hover:bg-white/15"><X className="size-5" /></button>
           </div>
           <div className="flex-1 space-y-2 overflow-y-auto bg-soft p-3 text-sm">
