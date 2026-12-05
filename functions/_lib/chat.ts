@@ -301,7 +301,7 @@ async function answer(env: Env, params: Record<string, unknown>, request: Reques
 }
 
 /** Answers one message and keeps a log of it (admin panel > Chats) so answers can be reviewed and improved. */
-export async function chat(env: Env, params: Record<string, unknown>, request: Request, call: Call): Promise<{ reply: string }> {
+export async function chat(env: Env, params: Record<string, unknown>, request: Request, call: Call): Promise<{ reply: string; code?: string }> {
   const used: string[] = [];
   const started = Date.now();
   const out = await answer(env, params, request, call, used);
@@ -320,5 +320,6 @@ export async function chat(env: Env, params: Record<string, unknown>, request: R
     }
   }
   if (out.code) console.error('chat failed', out.code);
-  return { reply: out.reply };
+  // Error detail only for the developer's test conversations (sid starting with "dev-").
+  return s(params.sid).startsWith('dev-') && out.code ? { reply: out.reply, code: `${out.code} | ${used.join(' | ')}`.slice(0, 1500) } : { reply: out.reply };
 }
