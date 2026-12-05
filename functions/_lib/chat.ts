@@ -250,7 +250,7 @@ export async function chat(env: Env, params: Record<string, unknown>, request: R
       const res = await client.chat.completions.create({
         model: env.CHAT_MODEL || MODEL,
         max_completion_tokens: 4000,
-        reasoning_effort: 'low',
+        reasoning_effort: 'none', // gpt-5.4-mini allows function tools in Chat Completions only with reasoning off
         messages,
         ...(round < MAX_TOOL_ROUNDS ? { tools } : {}),
       });
@@ -279,7 +279,7 @@ export async function chat(env: Env, params: Record<string, unknown>, request: R
   } catch (e) {
     if (e instanceof OpenAI.APIError) {
       console.error('chat api error', e.status, e.message);
-      return { reply: busy, code: `openai_${e.status ?? 'x'}_${e.code ?? e.type ?? ''}: ${String(e.message).slice(0, 160)}` };
+      return { reply: busy, code: `openai_${e.status ?? 'x'}_${e.code ?? e.type ?? ''}` };
     }
     console.error('chat error', e);
     return { reply: busy, code: 'error' };
