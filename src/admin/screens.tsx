@@ -867,3 +867,63 @@ export function UsersScreen({ me }: { me: Me }) {
 }
 
 export { DEFAULTS };
+
+// ---------- Chats (website assistant) ----------
+
+type ChatRow = { id: number; at: string; sid: string; page: string; question: string; reply: string; tools: string; error: string; ms: number };
+type Enquiry = { id: number; at: string; kind: string; name: string; company: string; email: string; phone: string; country: string; details: string };
+
+export function ChatsScreen() {
+  useTitle('Chats · Ola Voyage admin');
+  const [days, setDays] = useState(7);
+  const [onlyErrors, setOnlyErrors] = useState(false);
+  const { data, error } = useAdmin<{ log: ChatRow[]; enquiries: Enquiry[] }>('chat_logs', { days }, [days]);
+  const convos = useMemo(() => {
+    const m = new Map<string, ChatRow[]>();
+    for (const r of [...(data?.log ?? [])].reverse()) {
+      const k = r.sid || `#${r.id}`;
+      m.set(k, [...(m.get(k) ?? []), r]);
+    }
+    return [...m.entries()].reverse().filter(([, rows]) => !onlyErrors || rows.some((r) => r.error));
+  }, [data, onlyErrors]);
+  if (error) return <Err msg={error} />;
+  return (
+    <>
+      <H1 right={<select value={days} onChange={(e) => setDays(Number(e.target.value))} className="rounded-[10px] border-[1.5px] border-line-strong bg-white px-3 py-2 text-[14px]"><option value={1}>Today</option><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option></select>}>Chats</H1>
+      <p className="m-0 text-sm text-muted">Every conversation with the website assistant, what it looked up, and the enquiries it collected. Use this to spot wrong answers.</p>
+      {!data ? <Loading /> : (
+        <>
+          <Card title={`Enquiries (${data.enquiries.length})`}>
+            {data.enquiries.length === 0 ? <p className="m-0 text-sm text-muted">No enquiries yet.</p> : data.enquiries.map((e) => (
+              <div key={e.id} className="border-t border-line-soft py-2.5 text-[13px] first:border-0">
+                <div className="flex flex-wrap justify-between gap-2"><b>{e.kind.toUpperCase()} · {e.name}{e.company ? ` (${e.company})` : ''}</b><span className="text-muted">{fmtDate(e.at)}</span></div>
+                <div className="text-muted">{[e.email, e.phone, e.country].filter(Boolean).join(' · ')}</div>
+                <div className="mt-1 whitespace-pre-wrap">{e.details}</div>
+              </div>
+            ))}
+          </Card>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={onlyErrors} onChange={(e) => setOnlyErrors(e.target.checked)} /> Only conversations with errors</label>
+          {convos.length === 0 && <p className="m-0 text-sm text-muted">No chats yet.</p>}
+          {convos.map(([k, rows]) => (
+            <Card key={k} title={`${fmtDate(rows[0].at)} · ${rows.length} message${rows.length === 1 ? '' : 's'} · started on ${rows[0].page || '—'}`}>
+              <div className="space-y-3 text-[13px]">
+                {rows.map((r) => (
+                  <div key={r.id} className="space-y-1.5">
+                    <div className="ml-auto w-fit max-w-[85%] rounded-2xl bg-char px-3 py-2 text-white">{r.question}</div>
+                    <div className="max-w-[85%] rounded-2xl bg-soft px-3 py-2 whitespace-pre-wrap">{r.reply}</div>
+                    {(r.tools || r.error) && (
+                      <details className="text-[11.5px] text-muted">
+                        <summary className="cursor-pointer">{r.error ? <span className="font-semibold text-red-700">Error</span> : 'Looked up'} · {(r.ms / 1000).toFixed(1)}s</summary>
+                        <pre className="m-0 overflow-auto whitespace-pre-wrap">{[r.tools, r.error].filter(Boolean).join('\n')}</pre>
+                      </details>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </Card>
+          ))}
+        </>
+      )}
+    </>
+  );
+}

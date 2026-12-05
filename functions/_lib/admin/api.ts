@@ -352,6 +352,19 @@ const H: Record<string, H> = {
     return { ok: true };
   },
 
+  chat_logs: async (c) => {
+    const days = Math.min(90, Math.max(1, Number(c.params.days) || 7));
+    const since = new Date(Date.now() - days * 864e5).toISOString();
+    const d = db(c.env);
+    await d.exec('CREATE TABLE IF NOT EXISTS chat_log (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, sid TEXT, page TEXT, question TEXT, reply TEXT, tools TEXT, error TEXT, ms INTEGER)');
+    await d.exec('CREATE TABLE IF NOT EXISTS chat_enquiries (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, kind TEXT, name TEXT, company TEXT, email TEXT, phone TEXT, country TEXT, details TEXT, ip TEXT)');
+    const [log, enq] = await Promise.all([
+      d.prepare('SELECT id, at, sid, page, question, reply, tools, error, ms FROM chat_log WHERE at >= ? ORDER BY id DESC LIMIT 1000').bind(since).all(),
+      d.prepare('SELECT id, at, kind, name, company, email, phone, country, details FROM chat_enquiries WHERE at >= ? ORDER BY id DESC LIMIT 300').bind(since).all(),
+    ]);
+    return { log: log.results, enquiries: enq.results };
+  },
+
   leads_list: async (c) => {
     const days = Math.min(365, Math.max(1, Number(c.params.days) || 30));
     const since = new Date(Date.now() - days * 864e5).toISOString();

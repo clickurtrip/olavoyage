@@ -27,6 +27,12 @@ How you work
 - Airport and city transfers and holiday packages: these are booked with our team. Offer the /transfers or /holiday-packages pages and collect their details with save_enquiry so the team can send a quote.
 - Be warm, short and helpful, like a good concierge: 2-5 short sentences or a short list. Suggest 2-3 good options rather than long lists. Gently encourage booking (popular choices, free cancellation, instant confirmation, limited slots when the quote shows few left) without pressure or false urgency.
 - Ask one question at a time when you need details (date, number of adults/children, area of stay).
+- Before a price: you need the activity, date, adults and children (and pickup area for shared/private). Ask only for what is missing; if they give everything, quote straight away.
+- Relative dates ("tomorrow", "this Friday") use today's date below. Children are usually 3-11 and infants under 3, but check the activity's age rules.
+- If a date is not available (closed day, booking cut-off, sold out), say why in one line and offer the next date that works (quote it) or 1-2 similar activities.
+- After a price, end with a clear next step: the booking link, or one helpful question (shared vs private, another date).
+- Write product names naturally (BBQ, not Bbq) and round prices to whole AED unless the tool gives cents.
+- Never say you are checking or will get back later in the chat; use the tools now and answer.
 - Reply in the guest's language.
 - Formatting: plain text, **bold** for key facts, and markdown links [text](/path). Every product you mention must be a link to its page, e.g. [Burj Khalifa At The Top](/things-to-do/dubai/burj-khalifa-at-the-top), using the link from the tools. Only link to olavoyage.ae pages. Never give out phone or WhatsApp numbers; for human help use save_enquiry, the /contact page or ${EMAIL}.
 
@@ -224,7 +230,7 @@ async function overDailyLimit(env: Env) {
 
 const busy = `Sorry, I can't answer right now. Please try again in a moment, or reach our team via the ${CONTACT}.`;
 
-export async function chat(env: Env, params: Record<string, unknown>, request: Request, call: Call): Promise<{ reply: string; code?: string }> {
+async function answer(env: Env, params: Record<string, unknown>, request: Request, call: Call, used: string[]): Promise<{ reply: string; code?: string }> {
   const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
   const raw = Array.isArray(params.messages) ? (params.messages as Turn[]) : [];
   const turns = raw
@@ -239,7 +245,7 @@ export async function chat(env: Env, params: Record<string, unknown>, request: R
   const page = s(params.page).slice(0, 200);
   const context = `Today is ${new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dubai' })} (Dubai time).${page ? ` The guest is on the page ${page}.` : ''}`;
 
-  const client = new OpenAI({ apiKey: env.OPENAI_API_KEY, maxRetries: 1 });
+  const client = new OpenAI({ apiKey: env.OPENAI_API_KEY, maxRetries: 3, timeout: 25_000 });
   const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
     { role: 'system', content: `${SYSTEM}\n\n${context}` },
     ...turns.map((t) => ({ role: t.role, content: t.content }) as OpenAI.Chat.ChatCompletionMessageParam),
@@ -266,10 +272,12 @@ export async function chat(env: Env, params: Record<string, unknown>, request: R
         calls.map(async (c): Promise<OpenAI.Chat.ChatCompletionToolMessageParam> => {
           try {
             const input = JSON.parse(c.function.arguments || '{}') as Record<string, unknown>;
+            used.push(`${c.function.name} ${c.function.arguments}`.slice(0, 300));
             const out = await runTool(c.function.name, input, call, env, ip);
             return { role: 'tool', tool_call_id: c.id, content: scrub(JSON.stringify(out)) };
           } catch (e) {
             console.error('chat tool', c.function.name, e);
+            used.push(`  ! failed: ${String(e).slice(0, 150)}`);
             return { role: 'tool', tool_call_id: c.id, content: 'This information is not available right now.' };
           }
         }),
@@ -279,10 +287,33 @@ export async function chat(env: Env, params: Record<string, unknown>, request: R
   } catch (e) {
     if (e instanceof OpenAI.APIError) {
       console.error('chat api error', e.status, e.message);
-      return { reply: busy, code: `openai_${e.status ?? 'x'}_${e.code ?? e.type ?? ''} ${e.constructor.name}: ${String(e.message).slice(0, 160)} / ${String((e as { cause?: unknown }).cause ?? '').slice(0, 160)}` };
+      return { reply: busy, code: `${e.constructor.name} ${e.status ?? ''} ${String(e.message).slice(0, 200)}` };
     }
     console.error('chat error', e);
     return { reply: busy, code: `error ${String(e).slice(0, 200)}` };
   }
   return { reply: busy };
+}
+
+/** Answers one message and keeps a log of it (admin panel > Chats) so answers can be reviewed and improved. */
+export async function chat(env: Env, params: Record<string, unknown>, request: Request, call: Call): Promise<{ reply: string }> {
+  const used: string[] = [];
+  const started = Date.now();
+  const out = await answer(env, params, request, call, used);
+  if (env.ADMIN_DB) {
+    const msgs = Array.isArray(params.messages) ? (params.messages as Turn[]) : [];
+    const question = s(msgs[msgs.length - 1]?.content).slice(0, MAX_CHARS);
+    try {
+      await env.ADMIN_DB.exec(
+        'CREATE TABLE IF NOT EXISTS chat_log (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, sid TEXT, page TEXT, question TEXT, reply TEXT, tools TEXT, error TEXT, ms INTEGER)',
+      );
+      await env.ADMIN_DB.prepare('INSERT INTO chat_log (at, sid, page, question, reply, tools, error, ms) VALUES (?,?,?,?,?,?,?,?)')
+        .bind(new Date().toISOString(), s(params.sid).slice(0, 40), s(params.page).slice(0, 200), question, out.reply, used.join('\n'), out.code ?? '', Date.now() - started)
+        .run();
+    } catch (e) {
+      console.error('chat log', e);
+    }
+  }
+  if (out.code) console.error('chat failed', out.code);
+  return { reply: out.reply };
 }

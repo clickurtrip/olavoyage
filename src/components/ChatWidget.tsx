@@ -6,6 +6,16 @@ import { cn } from '@/lib/utils';
 
 type Turn = { role: 'user' | 'assistant'; content: string };
 const KEY = 'ov-chat';
+/** Groups one visitor's messages in the admin chat log. */
+const sid = (() => {
+  try {
+    let v = sessionStorage.getItem('ov-chat-sid');
+    if (!v) sessionStorage.setItem('ov-chat-sid', (v = Math.random().toString(36).slice(2, 12)));
+    return v;
+  } catch {
+    return '';
+  }
+})();
 const HELLO: Turn = { role: 'assistant', content: "Hi, I'm Ola from Ola Voyage 👋 Looking for a tour, a desert safari or tickets? Tell me your dates and who's travelling and I'll find the best options." };
 const IDEAS = ['Best things to do in Dubai', 'Desert safari prices', 'I am a travel agent'];
 
@@ -66,7 +76,7 @@ export function ChatWidget({ raised }: { raised?: boolean }) {
       const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ messages: next.filter((t) => t.content !== HELLO.content).slice(-20), page: pathname }),
+        body: JSON.stringify({ messages: next.filter((t) => t.content !== HELLO.content).slice(-20), page: pathname, sid }),
       });
       const data = await res.json().catch(() => ({}));
       setTurns([...next, { role: 'assistant', content: data.reply || 'Sorry, something went wrong. Please try again.' }]);
