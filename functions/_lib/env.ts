@@ -20,7 +20,7 @@ export interface Env {
   NOMOD_WEBHOOK_KEY?: string;
   /** Google Maps Places API key (pickup hotel search when a hotel isn't in ClickUrTrip's list). Secret. */
   GOOGLE_MAPS_API_KEY?: string;
-  /** OpenAI API key for the chat assistant (/api/chat). Secret. Without it the chat points guests to WhatsApp. */
+  /** OpenAI API key for the chat assistant (/api/chat). Secret. Without it the chat points guests to the contact page. */
   OPENAI_API_KEY?: string;
   /** Optional: OpenAI model for the chat assistant (default gpt-5.4-mini). */
   CHAT_MODEL?: string;

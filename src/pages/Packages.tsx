@@ -7,7 +7,7 @@ import { Layout } from '@/components/Layout';
 import { Counter, DateField, GuestsField } from '@/components/Pickers';
 import { Btn, Crumbs, ErrorBox, Pill, Price, Rating, Skeleton, savePct } from '@/components/ui';
 import { api } from '@/lib/api';
-import { waLink } from '@/lib/business';
+import { openChat } from '@/components/ChatWidget';
 import { useCart } from '@/lib/cart';
 import { track } from '@/lib/track';
 import { addDaysIso, cn, fmtLong, img, plural } from '@/lib/utils';
@@ -40,7 +40,7 @@ export function PackagesList() {
         </div>
         <div className="mb-12 flex flex-col items-start gap-3 rounded-[20px] bg-soft p-6 sm:flex-row sm:items-center sm:justify-between">
           <div><b className="font-display text-lg">Want something different?</b><p className="text-sm text-muted">Tell us your dates and budget. We'll build a package around you, usually within a few hours.</p></div>
-          <a href={waLink('Hi Ola Voyage, I would like a custom holiday package.')} target="_blank" rel="noreferrer" onClick={() => track('generate_lead', { item_category: 'package' })} className="inline-flex h-12 items-center gap-2 rounded-xl border-[1.5px] border-line bg-white px-5 font-bold"><MessageCircle className="size-[18px]" />Plan it on WhatsApp</a>
+          <button type="button" onClick={() => { track('generate_lead', { item_category: 'package' }); openChat('Hi, I would like a custom holiday package.'); }} className="inline-flex h-12 items-center gap-2 rounded-xl border-[1.5px] border-line bg-white px-5 font-bold"><MessageCircle className="size-[18px]" />Plan it with us</button>
         </div>
       </div>
     </Layout>
@@ -105,7 +105,7 @@ function PackageBooking({ p }: { p: PackageDetail }) {
       )}
       {!date && <p className="text-center text-sm text-muted">Pick a start date to see the price.</p>}
       <Btn block disabled={!quote?.available || busy} onClick={book}>Book now</Btn>
-      <a href={waLink(`Hi, I'd like to customise "${p.title}".`)} target="_blank" rel="noreferrer" onClick={() => track('generate_lead', { item_name: p.title, item_category: 'package' })} className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border-[1.5px] border-line font-bold"><MessageCircle className="size-[18px]" />Customise on WhatsApp</a>
+      <button type="button" onClick={() => { track('generate_lead', { item_name: p.title, item_category: 'package' }); openChat(`Hi, I'd like to customise "${p.title}".`); }} className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border-[1.5px] border-line font-bold"><MessageCircle className="size-[18px]" />Customise this trip</button>
       <span className="flex items-center gap-2 text-[13px] font-semibold text-lime-d"><Check className="size-4" />Hotels confirmed within 24 h, or full refund</span>
     </aside>
   );

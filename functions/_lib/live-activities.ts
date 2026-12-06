@@ -378,7 +378,7 @@ export async function quoteWithBook(env: Env, p: QuoteIn): Promise<{ q: Activity
   const minPax = Math.max(1, rate.minPax || 0, a.minPax || 0);
   if (pax < minPax) return no(`This option needs at least ${minPax} guests.`);
   const maxPax = rate.maxPax || a.maxPax || 0;
-  if (maxPax && pax > maxPax) return no(`This option takes at most ${maxPax} guests per booking. Message us on WhatsApp for groups.`);
+  if (maxPax && pax > maxPax) return no(`This option takes at most ${maxPax} guests per booking. Chat with us for group bookings.`);
 
   const childTicket = rate.child || rate.adult;
   const book: BookLine = {
@@ -395,7 +395,7 @@ export async function quoteWithBook(env: Env, p: QuoteIn): Promise<{ q: Activity
     const usable = effectiveTransfers(transfersFor(await rawTransfers(env, a.id, a.areaId), rate), a.tourType).filter((t) => t.active && t.pickup.includes(p.areaId!) && validOn(t.validFrom, t.validTill, date));
     if (mode === 'sic') {
       const sic = usable.filter((t) => isSic(t) && t.adult > 0 && (!t.sicMax || pax <= t.sicMax)).sort((x, y) => x.adult - y.adult)[0];
-      if (!sic) return no('Shared pickup is not available from this area on this date. Try a private transfer or message us on WhatsApp.');
+      if (!sic) return no('Shared pickup is not available from this area on this date. Try a private transfer or chat with us.');
       const sicMin = Math.max(2, sic.sicMin || 0);
       if (pax < sicMin) return no(`Shared pickup needs at least ${sicMin} guests. For fewer guests choose a private transfer.`);
       const add = r2(sic.adult * adults + (sic.child || sic.adult) * children);
@@ -416,7 +416,7 @@ export async function quoteWithBook(env: Env, p: QuoteIn): Promise<{ q: Activity
           if (!best || price < best.price || (price === best.price && seats(v) < best.seats)) best = { price, cars: n, name: v.name, seats: seats(v), vehicleId: v.id, rateId: t.id, legs: t.legs ?? 1 };
         }
       }
-      if (!best) return no('Private transfer is not available from this area on this date. Message us on WhatsApp and we will arrange it.');
+      if (!best) return no('Private transfer is not available from this area on this date. Chat with us and we will arrange it.');
       vehicle = best.name;
       const share = best.price / pax;
       Object.assign(book, { transferType: 'Private Transfer', transferRateId: best.rateId, legs: best.legs, vehicleId: best.vehicleId, cars: best.cars, adultSell: r2(rate.adult + share), childSell: r2(childTicket + share) });

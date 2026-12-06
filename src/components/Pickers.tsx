@@ -149,7 +149,7 @@ export function PlaceField({ label, places, value, onChange, exclude, className,
             ))}
           </div>
         ))}
-        {!list.length && <p className="p-3 text-sm text-muted">No match. Message us on WhatsApp for any other address.</p>}
+        {!list.length && <p className="p-3 text-sm text-muted">No match. Chat with us for any other address.</p>}
       </div>
     </PopField>
   );

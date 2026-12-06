@@ -196,7 +196,7 @@ function BookingCard({ a, choice, setPax, onChangeOption }: { a: ActivityDetail;
         <h3 className="text-[17px]">Why book with Ola Voyage?</h3>
         <div className="flex gap-2.5"><ShieldCheck className="mt-0.5 size-[18px] shrink-0 text-lime-d" /><span><b className="block text-sm">We run this experience</b><small className="text-muted">Our own drivers and team on the ground.</small></span></div>
         <div className="flex gap-2.5"><Lock className="mt-0.5 size-[18px] shrink-0 text-lime-d" /><span><b className="block text-sm">Secure payment</b><small className="text-muted">Card, Apple Pay or Google Pay, handled by Nomod.</small></span></div>
-        <div className="flex gap-2.5"><MessageCircle className="mt-0.5 size-[18px] shrink-0 text-lime-d" /><span><b className="block text-sm">24/7 WhatsApp</b><small className="text-muted">A real person, any time.</small></span></div>
+        <div className="flex gap-2.5"><MessageCircle className="mt-0.5 size-[18px] shrink-0 text-lime-d" /><span><b className="block text-sm">24/7 help</b><small className="text-muted">Chat or email, any time.</small></span></div>
       </div>
     </aside>
   );
@@ -326,7 +326,7 @@ export default function Activity() {
                 <div className="grid grid-cols-1 gap-x-6 gap-y-[18px] border-b border-line pb-6 sm:grid-cols-2">
                   {[
                     [Clock, `${a.duration}${a.timing ? ` · ${a.timing}` : ''}`, a.hotelPickup ? 'Pickup time on your voucher' : 'Arrive 20 min early'],
-                    [Zap, a.instant ? 'Instant confirmation' : 'Confirmed within 24 hours', 'Voucher by email and WhatsApp'],
+                    [Zap, a.instant ? 'Instant confirmation' : 'Confirmed within 24 hours', 'Voucher by email'],
                     a.hotelPickup ? [Car, 'Hotel pickup included', 'From most hotels in the city'] : [MapPin, 'Meet at the venue', a.address ?? ''],
                     [RotateCcw, a.freeCancellation ? 'Free cancellation' : 'Non-refundable', a.freeCancellation ? 'See the policy below' : 'Cannot be cancelled once booked'],
                     [Smartphone, 'Mobile voucher', 'No printing needed'],

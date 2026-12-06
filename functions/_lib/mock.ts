@@ -239,7 +239,7 @@ export function packageQuote(p: Record<string, unknown>): PackageQuote | null {
   };
   const base: PackageQuote = { packageId: pk.id, date, available: true, currency: CUR, lines: [], total: 0 };
   if (!date || date <= today()) return { ...base, available: false, note: 'Please choose a start date from tomorrow.' };
-  if (pk.validTill && date > pk.validTill) return { ...base, available: false, note: `Prices are available for travel until ${pk.validTill}. Ask us on WhatsApp for later dates.` };
+  if (pk.validTill && date > pk.validTill) return { ...base, available: false, note: `Prices are available for travel until ${pk.validTill}. Chat with us for later dates.` };
   if (rooms.adults < pk.minPax && rooms.adults + rooms.childrenWithBed < pk.minPax) return { ...base, available: false, note: `This package needs at least ${pk.minPax} guests.` };
   if (rooms.adults + rooms.childrenWithBed > rooms.rooms * 3) return { ...base, available: false, note: 'Up to 3 guests with a bed per room. Please add a room.' };
   const per = pk.fromPrice.amount;

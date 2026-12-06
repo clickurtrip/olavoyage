@@ -37,7 +37,7 @@ const PRIVATE = [/^\/cart$/, /^\/checkout(\/|$)/, /^\/payment(\/|$)/, /^\/bookin
 
 const STATIC: Record<string, { title: string; description: string; h1: string; text: string }> = {
   '/about': { title: 'About Ola Voyage | Dubai tour operator for the UAE and Kenya', description: 'Ola Voyage Tourism LLC runs tours, transfers and holidays in the UAE and Kenya with its own teams in Dubai and Nairobi.', h1: 'About Ola Voyage', text: 'We run tours, transfers and holidays in the UAE and Kenya with our own teams on the ground.' },
-  '/contact': { title: 'Help and contact | Ola Voyage', description: 'Questions about a booking? WhatsApp, call or email Ola Voyage any time. Our Dubai and Nairobi teams answer 24/7.', h1: 'Help and contact', text: 'WhatsApp, call or email us any time.' },
+  '/contact': { title: 'Help and contact | Ola Voyage', description: 'Questions about a booking? Chat with us or email Ola Voyage any time. Our Dubai and Nairobi teams answer 24/7.', h1: 'Help and contact', text: 'Chat with us or email us any time.' },
   '/cancellation-policy': { title: 'Cancellation and refund policy | Ola Voyage', description: 'Free cancellation up to 24 hours before most tours and 12 hours before transfers. How refunds work for tours, transfers and packages.', h1: 'Cancellation and refund policy', text: 'Free cancellation up to 24 hours before most tours and 12 hours before transfers.' },
   '/terms': { title: 'Terms of use | Ola Voyage', description: 'The terms that apply when you book tours, transfers and packages with Ola Voyage Tourism LLC.', h1: 'Terms of use', text: 'These terms apply when you book with Ola Voyage.' },
   '/privacy': { title: 'Privacy policy | Ola Voyage', description: 'What Ola Voyage collects, why, and who sees it. We use your details only to run your trip.', h1: 'Privacy policy', text: 'We use your details only to run your trip.' },
@@ -59,7 +59,6 @@ function orgLd(cfg: PublicConfig) {
     image: OG_DEFAULT,
     ...(o.description ? { description: o.description } : {}),
     ...(o.email ? { email: o.email } : {}),
-    ...(o.phone ? { telephone: o.phone } : {}),
     ...(o.sameAs.length ? { sameAs: o.sameAs } : {}),
     address: ADDRESS,
     openingHours: o.openingHours || 'Mo-Su 00:00-23:59',

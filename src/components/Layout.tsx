@@ -2,7 +2,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { ChatWidget } from './ChatWidget';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { Car, ChevronDown, Gift, Globe, Lock, Menu, MessageCircle, PawPrint, Search, ShoppingCart, Sun, Ticket, User, X } from 'lucide-react';
-import { BUSINESS, waLink } from '@/lib/business';
+import { BUSINESS } from '@/lib/business';
+import { openChat } from './ChatWidget';
 import { useCart } from '@/lib/cart';
 import { CURRENCIES, useCurrency } from '@/lib/currency';
 import { cn, whoName } from '@/lib/utils';
@@ -65,9 +66,9 @@ export function SiteHeader({ minimal }: { minimal?: boolean }) {
               <Search className="size-[18px]" />Search tours, transfers, packages
             </Link>
             <div className="ml-auto flex items-center gap-2">
-              <a href={waLink('Hi Ola Voyage, I have a question.')} target="_blank" rel="noreferrer" className="hidden h-10 items-center gap-1.5 rounded-full border border-line px-3 text-[13px] font-semibold text-ink2 xl:inline-flex">
-                <MessageCircle className="size-4" />24/7 WhatsApp
-              </a>
+              <button type="button" onClick={() => openChat()} className="hidden h-10 items-center gap-1.5 rounded-full border border-line px-3 text-[13px] font-semibold text-ink2 xl:inline-flex">
+                <MessageCircle className="size-4" />Chat with us
+              </button>
               <div className="hidden sm:block"><CurrencySelect /></div>
               <Link to="/bookings" aria-label={who ? `My bookings (${who})` : 'Log in'} className="inline-flex h-10 items-center gap-2 rounded-full bg-soft px-2.5 text-[13px] font-semibold text-ink2">
                 <User className="size-[18px]" /><span className="hidden sm:inline">{who || 'Log in'}</span>
@@ -119,7 +120,7 @@ export function SiteFooter() {
         </div>
         <div className="mt-8 flex flex-wrap justify-between gap-3 border-t border-[#2a322d] pt-4 text-[12.5px]">
           <span>© {new Date().getFullYear()} {BUSINESS.legalName} · Prices include VAT</span>
-          <span>{BUSINESS.email} · {BUSINESS.phoneDisplay}</span>
+          <span>{BUSINESS.email}</span>
         </div>
       </div>
     </footer>

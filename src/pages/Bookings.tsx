@@ -6,7 +6,8 @@ import { Layout } from '@/components/Layout';
 import { OtpLogin } from '@/components/OtpLogin';
 import { Btn, ErrorBox, Pill, Price, Skeleton, btnClass } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
-import { BUSINESS, waLink } from '@/lib/business';
+import { BUSINESS } from '@/lib/business';
+import { openChat } from '@/components/ChatWidget';
 import { useCart } from '@/lib/cart';
 import { trackPurchaseOnce } from '@/lib/track';
 import { cn, fmtDateTime, fmtDay, fmtFull, fmtLong, img } from '@/lib/utils';
@@ -184,9 +185,9 @@ export function BookingPage() {
             {cancelMsg && <p className="rounded-xl bg-lime-soft px-3 py-2 text-sm text-lime-d">{cancelMsg}</p>}
             {d.items.map((i) => <VoucherCard key={i.id} b={d} i={i} />)}
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-white p-5 print:hidden">
-              <div className="text-sm text-ink2"><b className="block text-ink">Need help or a change?</b>WhatsApp {BUSINESS.phoneDisplay} or email {BUSINESS.bookingsEmail}, any time.</div>
+              <div className="text-sm text-ink2"><b className="block text-ink">Need help or a change?</b>Chat with us or email {BUSINESS.bookingsEmail}, any time.</div>
               <div className="flex flex-wrap gap-2">
-                <a href={waLink(`Hi, about booking ${d.id}:`)} target="_blank" rel="noreferrer" className={btnClass('dark', 'sm')}><Phone className="size-4" />Contact us</a>
+                <a href={`mailto:${BUSINESS.bookingsEmail}?subject=${encodeURIComponent(`Booking ${d.id}`)}`} className={btnClass('dark', 'sm')}><Phone className="size-4" />Email us</a>
                 {d.status !== 'cancelled' && d.status !== 'completed' && (confirmCancel ? (
                   <span className="flex items-center gap-2 text-sm">Cancel {d.paid ? 'and request a refund' : 'this booking'}?
                     <Btn size="sm" variant="line" onClick={() => void cancel()}>Yes, cancel</Btn><Btn size="sm" variant="ghost" onClick={() => setConfirmCancel(false)}>No</Btn>
@@ -257,7 +258,7 @@ export function PaymentReturn() {
             <p className="text-ink2">{state.error ?? `We haven't received the payment for ${id}. No money was taken. You can try again; your booking is held for 48 hours.`}</p>
             {err && <p className="rounded-xl bg-warn-soft px-3 py-2 text-sm text-warn">{err}</p>}
             <Btn block onClick={() => void payNow(id, setErr)}>Try paying again</Btn>
-            <a href={waLink(`Hi, my payment for ${id} didn't go through.`)} target="_blank" rel="noreferrer" className="text-center text-sm font-semibold text-ink2 underline">Get help on WhatsApp</a>
+            <button type="button" onClick={() => openChat(`Hi, my payment for ${id} didn't go through.`)} className="text-center text-sm font-semibold text-ink2 underline">Get help in chat</button>
           </div>
         )}
       </div>

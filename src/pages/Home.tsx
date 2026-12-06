@@ -42,7 +42,7 @@ export default function Home() {
             [RotateCcw, 'Free cancellation', 'Up to 24 h on most tours'],
             [ShieldCheck, 'Local operator', 'Our own teams in Dubai and Nairobi'],
             [Lock, 'Secure payment', 'Cards, Apple Pay, Google Pay'],
-            [MessageCircle, 'Real people, 24/7', 'WhatsApp, call or email'],
+            [MessageCircle, 'Help 24/7', 'Chat or email, any time'],
           ].map(([I, t, s]) => {
             const Icon = I as typeof Zap;
             return (
@@ -136,7 +136,7 @@ export default function Home() {
             [ShieldCheck, 'We run the trips', 'Our own drivers, guides and desks in Dubai and Nairobi.'],
             [Ticket, 'One price, all in', 'Taxes and fees shown up front. What you see is what you pay.'],
             [Smartphone, 'Everything on your phone', 'Vouchers, driver details and updates in one place.'],
-            [Phone, 'Help that answers', 'WhatsApp a real person any time.'],
+            [Phone, 'Help that answers', 'Chat with us or email any time.'],
           ].map(([I, t, s]) => {
             const Icon = I as typeof Zap;
             return (

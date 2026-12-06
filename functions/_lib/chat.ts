@@ -100,7 +100,7 @@ const defs = [
   {
     name: 'save_enquiry',
     description:
-      'Sends an enquiry to the Ola Voyage team, who reply by email, phone or WhatsApp. Use for travel agents and companies (b2b), groups, custom trips, transfers, holiday packages, or anything you cannot finish in the chat. Only call it once the guest has given a way to contact them and agreed.',
+      'Sends an enquiry to the Ola Voyage team, who reply by email or phone. Use for travel agents and companies (b2b), groups, custom trips, transfers, holiday packages, or anything you cannot finish in the chat. Only call it once the guest has given a way to contact them and agreed.',
     parameters: {
       type: 'object',
       properties: {

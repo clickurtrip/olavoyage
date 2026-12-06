@@ -80,5 +80,5 @@ export function bookingEmail(b: Booking, name?: string) {
 <tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}
 <tr><td style="padding-top:12px;font-weight:800">Total paid</td><td align="right" style="padding-top:12px;font-weight:800">${esc(money(b.total.amount, b.total.currency))}</td></tr></table></td></tr>
 <tr><td style="padding-top:24px"><a href="${SITE}/bookings/${encodeURIComponent(b.id)}" style="display:inline-block;background:${GREEN};color:#1F2500;font-weight:700;text-decoration:none;padding:13px 22px;border-radius:12px">View vouchers</a></td></tr>
-<tr><td style="font-size:13px;line-height:1.6;color:#4B5450;padding-top:20px">Need help? Reply to this email or message us on WhatsApp, any time.</td></tr>`);
+<tr><td style="font-size:13px;line-height:1.6;color:#4B5450;padding-top:20px">Need help? Reply to this email, or chat with us on olavoyage.ae, any time.</td></tr>`);
 }

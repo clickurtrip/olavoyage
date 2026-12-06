@@ -52,6 +52,9 @@ function Rich({ text }: { text: string }) {
   return <>{out}</>;
 }
 
+/** Opens the chat from anywhere on the site, optionally with a message typed in for the guest. */
+export const openChat = (text?: string) => window.dispatchEvent(new CustomEvent('ov-open-chat', { detail: text ?? '' }));
+
 export function ChatWidget({ raised }: { raised?: boolean }) {
   const [open, setOpen] = useState(false);
   const [turns, setTurns] = useState<Turn[]>(load);
@@ -59,6 +62,16 @@ export function ChatWidget({ raised }: { raised?: boolean }) {
   const [busy, setBusy] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   const { pathname } = useLocation();
+
+  useEffect(() => {
+    const onOpen = (e: Event) => {
+      setOpen(true);
+      const t = (e as CustomEvent<string>).detail;
+      if (t) setText(t);
+    };
+    window.addEventListener('ov-open-chat', onOpen);
+    return () => window.removeEventListener('ov-open-chat', onOpen);
+  }, []);
 
   useEffect(() => {
     try { sessionStorage.setItem(KEY, JSON.stringify(turns.slice(-30))); } catch { /* private mode */ }

@@ -170,7 +170,7 @@ const PUBLIC: Record<string, Handler> = {
     if (p.returnDate && p.returnDate < p.date) return error(400, 'The return date is before the pickup date.', 'bad_return');
     const r = m ? mock.transferSearch(p) : await callBubble<Record<string, unknown> | null>(env, 'ov_transfer_search', p);
     if (r && 'error' in r && r.error) return error(400, String(r.error), 'wrong_type');
-    return r ?? error(404, "We don't cover that route yet. Message us on WhatsApp for a quote.", 'no_route');
+    return r ?? error(404, "We don't cover that route yet. Chat with us or email info@olavoyage.ae for a quote.", 'no_route');
   },
 
   package_quote: async ({ env, params, mock: m }) => {

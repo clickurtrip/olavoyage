@@ -1,10 +1,11 @@
 // About, contact and policy pages. Policy wording is a first draft for Ola Voyage to review with its lawyer.
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Mail, MapPin, MessageCircle, Phone } from 'lucide-react';
+import { Mail, MapPin, MessageCircle } from 'lucide-react';
 import { Layout } from '@/components/Layout';
 import { btnClass } from '@/components/ui';
-import { BUSINESS, waLink } from '@/lib/business';
+import { BUSINESS } from '@/lib/business';
+import { openChat } from '@/components/ChatWidget';
 import { useTitle } from '@/lib/useAsync';
 
 function Page({ title, children, updated }: { title: string; children: ReactNode; updated?: string }) {
@@ -24,7 +25,7 @@ export function About() {
   return (
     <Page title="About Ola Voyage">
       <p className="mt-4 text-lg">{BUSINESS.legalName} is a Dubai tour operator. We run tours, transfers and holidays in the United Arab Emirates and Kenya, with our own teams in Dubai and Nairobi.</p>
-      <p>When you book with us you book with the people who operate your trip: the drivers who pick you up, the team that runs the desert camp and the guides who know where the lions were this morning. That's why we can confirm most tours instantly and answer WhatsApp messages at any hour.</p>
+      <p>When you book with us you book with the people who operate your trip: the drivers who pick you up, the team that runs the desert camp and the guides who know where the lions were this morning. That's why we can confirm most tours instantly and answer messages at any hour.</p>
       <h2>What we do</h2>
       <ul>
         <li>Tours and attraction tickets in Dubai and Abu Dhabi</li>
@@ -43,8 +44,7 @@ export function Contact() {
     <Page title="Help and contact">
       <p className="mt-4">We answer {BUSINESS.hours.toLowerCase()}. For anything about a booking, have your booking number (OV-…) ready.</p>
       <div className="grid-cols-1 mt-6 grid gap-3 sm:grid-cols-2">
-        <a href={waLink('Hi Ola Voyage,')} target="_blank" rel="noreferrer" className="flex items-start gap-3 rounded-2xl border border-line p-5 hover:border-ink2"><MessageCircle className="size-6 text-lime-d" /><span><b className="block">WhatsApp</b><span className="text-sm text-muted">{BUSINESS.phoneDisplay} · fastest answer</span></span></a>
-        <a href={`tel:+${BUSINESS.whatsapp}`} className="flex items-start gap-3 rounded-2xl border border-line p-5 hover:border-ink2"><Phone className="size-6 text-lime-d" /><span><b className="block">Call</b><span className="text-sm text-muted">{BUSINESS.phoneDisplay}</span></span></a>
+        <button type="button" onClick={() => openChat()} className="flex items-start gap-3 rounded-2xl border border-line p-5 text-left hover:border-ink2"><MessageCircle className="size-6 text-lime-d" /><span><b className="block">Chat with us</b><span className="text-sm text-muted">Instant answers, any time</span></span></button>
         <a href={`mailto:${BUSINESS.bookingsEmail}`} className="flex items-start gap-3 rounded-2xl border border-line p-5 hover:border-ink2"><Mail className="size-6 text-lime-d" /><span><b className="block">Email</b><span className="text-sm text-muted">{BUSINESS.bookingsEmail}</span></span></a>
         <div className="flex items-start gap-3 rounded-2xl border border-line p-5"><MapPin className="size-6 text-lime-d" /><span><b className="block">Office</b><span className="text-sm text-muted">{BUSINESS.address}</span></span></div>
       </div>
@@ -75,7 +75,7 @@ export function CancellationPolicy() {
         <li>Free cancellation up to 15 days before arrival; 50% charge from 14 to 7 days; no refund within 7 days.</li>
       </ul>
       <h2>How refunds work</h2>
-      <p>Refunds go back to the card or wallet you paid with, through our payment provider Nomod, usually within 5 to 10 working days. Request a cancellation in My bookings or message us on WhatsApp.</p>
+      <p>Refunds go back to the card or wallet you paid with, through our payment provider Nomod, usually within 5 to 10 working days. Request a cancellation in My bookings or email us.</p>
     </Page>
   );
 }

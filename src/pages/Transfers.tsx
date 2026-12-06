@@ -7,7 +7,7 @@ import { Layout } from '@/components/Layout';
 import { MODES, TransferForm, tqFromParams, tqToParams } from '@/components/TransferForm';
 import { Btn, ErrorBox, Pill, Price, SectionHead, Skeleton } from '@/components/ui';
 import { api } from '@/lib/api';
-import { waLink } from '@/lib/business';
+import { openChat } from '@/components/ChatWidget';
 import { useCart } from '@/lib/cart';
 import { track } from '@/lib/track';
 import { cn, fmtDay, img, minutesText } from '@/lib/utils';
@@ -91,7 +91,7 @@ function Results({ q, places }: { q: Q; places: Place[] }) {
       <div className="grid grid-cols-1 items-start gap-8 py-7 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="flex flex-col gap-3.5">
           {err ? (
-            <div className="rounded-2xl bg-soft p-6"><p className="font-semibold">{err}</p><a href={waLink(`Hi, I need a transfer from ${places.find((p) => p.id === q.from)?.name ?? ''}${hourly ? '' : ` to ${places.find((p) => p.id === q.to)?.name ?? ''}`} on ${q.date}.`)} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-lime-d underline"><MessageCircle className="size-4" />Ask on WhatsApp</a></div>
+            <div className="rounded-2xl bg-soft p-6"><p className="font-semibold">{err}</p><button type="button" onClick={() => openChat(`Hi, I need a transfer from ${places.find((p) => p.id === q.from)?.name ?? ''}${hourly ? '' : ` to ${places.find((p) => p.id === q.to)?.name ?? ''}`} on ${q.date}.`)} className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-lime-d underline"><MessageCircle className="size-4" />Ask us in chat</button></div>
           ) : loading && !res ? (
             Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-[170px]" />)
           ) : res && !res.options.length ? (
@@ -124,7 +124,7 @@ function Results({ q, places }: { q: Q; places: Place[] }) {
           <div className="flex flex-col gap-3 rounded-[18px] border border-line p-[18px] text-[13.5px] text-ink2">
             {airport && <div className="flex gap-2.5"><Plane className="mt-0.5 size-[18px] shrink-0 text-lime-d" /><span><b className="block text-sm text-ink">Flight delayed?</b>We track it and adjust pickup at no cost.</span></div>}
             <div className="flex gap-2.5"><RotateCcw className="mt-0.5 size-[18px] shrink-0 text-lime-d" /><span><b className="block text-sm text-ink">Plans changed?</b>Full refund up to {res?.freeCancelHours ?? 12} h before pickup.</span></div>
-            <div className="flex gap-2.5"><MessageCircle className="mt-0.5 size-[18px] shrink-0 text-lime-d" /><span><b className="block text-sm text-ink">Need help?</b>WhatsApp our transfer desk 24/7.</span></div>
+            <div className="flex gap-2.5"><MessageCircle className="mt-0.5 size-[18px] shrink-0 text-lime-d" /><span><b className="block text-sm text-ink">Need help?</b>Chat with our transfer desk 24/7.</span></div>
           </div>
         </aside>
       </div>

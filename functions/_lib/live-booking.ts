@@ -52,7 +52,7 @@ export async function liveBookingCreate(
 ): Promise<Booking | { error: string }> {
   if (p.coupon) return { error: 'Promo codes are not available for online payment yet. Please remove the code to continue.' };
   if (p.items.some((i) => i.kind !== 'activity'))
-    return { error: 'Transfers and holiday packages can be booked online soon. For now please message us on WhatsApp for those.' };
+    return { error: 'Transfers and holiday packages can be booked online soon. For now please chat with us or email info@olavoyage.ae for those.' };
 
   // Price every line again on the server (never trust the browser) and collect what ClickUrTrip needs.
   const lines: { item: CartItem; q: ActivityQuote; book: BookLine; total: number }[] = [];

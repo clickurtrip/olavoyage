@@ -85,7 +85,7 @@ export function PickupPicker({ item, value, onChange }: { item: CartItem; value:
     setQ(c.name);
     if (!c.areaId) {
       onChange({ pickup: '' });
-      return setNote("We couldn't match this address to one of our pickup areas. Please choose a nearby hotel from the list, or contact us on WhatsApp.");
+      return setNote("We couldn't match this address to one of our pickup areas. Please choose a nearby hotel from the list, or chat with us.");
     }
     if (sameArea(c.areaId, c.areaName, item.areaId, item.areaName)) {
       setMismatch(null);
@@ -166,7 +166,7 @@ export function PickupPicker({ item, value, onChange }: { item: CartItem; value:
                 <button type="button" onClick={() => setGoogle(true)} disabled={q.trim().length < 3} className="mt-1 flex w-full items-center gap-2 rounded-lg border-t border-line px-3 py-2.5 text-left text-sm font-semibold text-ink2 hover:bg-soft disabled:opacity-50">
                   <MapPin className="size-4" />Not listed? Search Google Maps{q.trim().length < 3 ? ' (type 3+ letters)' : ` for “${q.trim()}”`}
                 </button>
-              ) : q.trim().length > 1 && !ours.length && <p className="px-3 pb-2.5 text-[12.5px] text-muted">Try another spelling, or pick a nearby hotel; we'll confirm the exact pickup point on WhatsApp.</p>}
+              ) : q.trim().length > 1 && !ours.length && <p className="px-3 pb-2.5 text-[12.5px] text-muted">Try another spelling, or pick a nearby hotel; we'll confirm the exact pickup point by email.</p>}
             </>
           ) : (
             <>
