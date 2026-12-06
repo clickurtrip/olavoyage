@@ -133,9 +133,6 @@ export function Layout({ children, minimal, soft, bar }: { children: ReactNode; 
       <main className="flex-grow">{children}</main>
       {!minimal && <SiteFooter />}
       <ChatWidget raised={bar} />
-      <a href={waLink()} target="_blank" rel="noreferrer" aria-label="WhatsApp us" className={cn('fixed right-4 bottom-4 z-40 grid size-14 place-items-center rounded-full bg-[#25D366] text-white shadow-pop print:hidden', bar && 'max-lg:bottom-[88px]')}>
-        <MessageCircle className="size-7" />
-      </a>
     </div>
   );
 }

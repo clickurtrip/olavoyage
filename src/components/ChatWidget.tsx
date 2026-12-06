@@ -125,7 +125,7 @@ export function ChatWidget({ raised }: { raised?: boolean }) {
         </div>
       )}
       {!open && (
-        <button type="button" onClick={() => setOpen(true)} aria-label="Chat with Ola" className={cn('fixed right-4 bottom-20 z-40 flex h-12 items-center gap-2 rounded-full bg-lime px-4 font-semibold text-lime-ink shadow-pop', raised && 'max-lg:bottom-[160px]')}>
+        <button type="button" onClick={() => setOpen(true)} aria-label="Chat with Ola" className={cn('fixed right-4 bottom-4 z-40 flex h-14 items-center gap-2 rounded-full bg-lime px-5 font-semibold text-lime-ink shadow-pop', raised && 'max-lg:bottom-[88px]')}>
           <Bot className="size-5" /> <span className="text-sm">Chat with us</span>
         </button>
       )}
