@@ -116,7 +116,7 @@ export const AI_BOTS = ['GPTBot', 'ChatGPT-User', 'OAI-SearchBot', 'ClaudeBot', 
 export const DEFAULTS: SettingsMap = {
   global: {
     titleSuffix: ' | Ola Voyage',
-    homeTitle: 'Ola Voyage | Dubai Tours, Desert Safari, Transfers & Kenya Safaris',
+    homeTitle: 'Ola Voyage | Dubai Tours, Desert Safaris & Kenya Trips',
     homeDescription: 'Book Dubai and Abu Dhabi tours, desert safaris, transfers and Masai Mara safaris direct with Ola Voyage. Instant confirmation, free cancellation on most tours.',
     defaultDescription: 'Tours, transfers and holiday packages in the UAE and Kenya, booked direct with Ola Voyage.',
     canonicalHost: 'https://olavoyage.ae',
