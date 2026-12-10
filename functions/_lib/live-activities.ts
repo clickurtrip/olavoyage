@@ -168,17 +168,7 @@ export const rawActivities = (env: Env) =>
       if (sic.length) a.sicFrom = Math.min(...sic);
       if (pvt.length) a.pvtFrom = Math.min(...pvt);
     }));
-    const withPrice = priced.filter((a) => sellKind(a.tourType) !== 'tour' || Number(a.sicFrom) > 0 || Number(a.pvtFrom) > 0);
-    // A tour is only listed when a pickup can really be offered: its Area is set (transfer search) or its linked
-    // transfers have pickup areas. Otherwise its page could not be opened (and Google would see a dead link).
-    const ok = await Promise.all(withPrice.map(async (a) => {
-      if (sellKind(a.tourType) !== 'tour') return true;
-      const d = await rawDetail(env, a.id);
-      if (d?.areaId) return true;
-      const tr = await rawTransfers(env, a.id, undefined);
-      return tr.areas.length > 0;
-    }));
-    return withPrice.filter((_, i) => ok[i]);
+    return priced.filter((a) => sellKind(a.tourType) !== 'tour' || Number(a.sicFrom) > 0 || Number(a.pvtFrom) > 0);
   });
 
 const rawDetail = (env: Env, id: string) =>

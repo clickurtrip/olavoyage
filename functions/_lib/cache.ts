@@ -15,7 +15,7 @@ async function generation(cache: Cache): Promise<string> {
 }
 
 /** Bump when the shape of cached answers changes, so old copies are ignored. */
-const CACHE_VERSION = 'v13';
+const CACHE_VERSION = 'v14';
 
 export async function cached<T>(name: string, params: Record<string, unknown>, load: () => Promise<T>): Promise<T> {
   const cache = edgeCache();
