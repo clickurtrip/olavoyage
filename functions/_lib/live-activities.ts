@@ -168,7 +168,17 @@ export const rawActivities = (env: Env) =>
       if (sic.length) a.sicFrom = Math.min(...sic);
       if (pvt.length) a.pvtFrom = Math.min(...pvt);
     }));
-    return priced.filter((a) => sellKind(a.tourType) !== 'tour' || Number(a.sicFrom) > 0 || Number(a.pvtFrom) > 0);
+    const withPrice = priced.filter((a) => sellKind(a.tourType) !== 'tour' || Number(a.sicFrom) > 0 || Number(a.pvtFrom) > 0);
+    // A tour is only listed when a pickup can really be offered: its Area is set (transfer search) or its linked
+    // transfers have pickup areas. Otherwise its page could not be opened (and Google would see a dead link).
+    const ok = await Promise.all(withPrice.map(async (a) => {
+      if (sellKind(a.tourType) !== 'tour') return true;
+      const d = await rawDetail(env, a.id);
+      if (d?.areaId) return true;
+      const tr = await rawTransfers(env, a.id, undefined);
+      return tr.areas.length > 0;
+    }));
+    return withPrice.filter((_, i) => ok[i]);
   });
 
 const rawDetail = (env: Env, id: string) =>
@@ -216,15 +226,13 @@ export async function liveDestinations(env: Env): Promise<Destination[]> {
     .sort((a, b) => b.activityCount - a.activityCount);
 }
 
-export let lastMiss = '';
 export async function liveActivity(env: Env, slug: string): Promise<ActivityDetail | null> {
-  lastMiss = '';
   const list = await rawActivities(env);
   const want = cleanSlug(slug);
   const hit = list.find((a) => cleanSlug(a.slug || a.name) === want);
-  if (!hit) return (lastMiss = 'no-hit'), null;
+  if (!hit) return null;
   const a = await rawDetail(env, hit.id);
-  if (!a?.id) return (lastMiss = 'no-detail'), null;
+  if (!a?.id) return null;
   const base = card({ ...a, slug: hit.slug || slugify(hit.name), sicFrom: hit.sicFrom, pvtFrom: hit.pvtFrom });
   const rates = (a.rates ?? []).filter((r) => r.adult > 0);
   const transfers: RawTransfers = base.modes?.sic || base.modes?.pvt ? await rawTransfers(env, a.id, a.areaId) : { rates: [], areas: [], searched: [], searchedAreas: [] };
@@ -293,7 +301,7 @@ export async function liveActivity(env: Env, slug: string): Promise<ActivityDeta
     ?? pickupAreas.find((x) => /bur dubai|deira/i.test(x.name)) ?? pickupAreas[0])?.id;
 
   const sellable = options.filter((o) => o.modes?.length);
-  if (!sellable.length) return (lastMiss = `no-sellable rates=${rates.length} opts=${options.length} kind=${sellKind(a.tourType)} tt=${a.tourType} areas=${transfers.areas.length}/${transfers.searchedAreas.length} tr=${transfers.rates.length}/${transfers.searched.length} area=${a.areaId}`), null; // e.g. a tour with no transfer set up for any pickup area
+  if (!sellable.length) { console.warn('activity not sellable (no pickup areas / Area empty?)', a.id, a.name); return null; } // e.g. a tour with no transfer set up for any pickup area
   options.splice(0, options.length, ...sellable);
   const first = rates[0];
   const refundable = rates.some((r) => /^refund/i.test(r.cancelPolicy));

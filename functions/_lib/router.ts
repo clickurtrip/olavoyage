@@ -7,7 +7,6 @@ import type {
   Booking, CartItem, CountryCode, PricedItem, GuestDetails, PackageCard, PackageDetail, Place, TransferRoute, User,
 } from '../../shared/types';
 import { BubbleError, callBubble } from './bubble';
-import { lastMiss } from './live-activities';
 import { cached, purgeAll } from './cache';
 import type { Env } from './env';
 import { useMock } from './env';
@@ -126,7 +125,7 @@ const PUBLIC_CACHED: Record<string, Handler> = {
   destinations: async ({ env }) => loadDestinations(env),
   categories: async () => mock.categories(),
   activities: async ({ env, params }) => loadActivities(env, { city: str(params.city), category: str(params.category), country: str(params.country) }),
-  activity: async ({ env, params }) => (await loadActivity(env, str(params.slug))) ?? error(404, "We couldn't find that experience.", `not_found ${lastMiss}`),
+  activity: async ({ env, params }) => (await loadActivity(env, str(params.slug))) ?? error(404, "We couldn't find that experience.", 'not_found'),
   transfer_places: async ({ env }) => loadPlaces(env),
   transfer_routes: async ({ env }) => loadRoutes(env),
   packages: async ({ env, params }) => loadPackages(env, { country: str(params.country) }),
