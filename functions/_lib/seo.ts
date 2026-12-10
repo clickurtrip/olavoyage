@@ -19,6 +19,9 @@ const ldJson = (o: unknown) => `<script type="application/ld+json">${JSON.string
 const wrap = (inner: string) => `<div style="max-width:1040px;margin:32px auto;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#1D2320">${inner}</div>`;
 const mins = (n: number) => (n >= 60 ? `${Math.floor(n / 60)} h${n % 60 ? ` ${n % 60} min` : ''}` : `${n} min`);
 const NAME = 'Ola Voyage';
+/** Shortens text to max characters at a word boundary. */
+const clip = (s: string, max: number) => (s.length <= max ? s : `${s.slice(0, max - 1).replace(/\s+\S*$/, '').replace(/[,;:.\s]+$/, '')}…`);
+const unavailable = () => new Response('Temporarily unavailable, please retry.', { status: 503, headers: { 'retry-after': '300', 'cache-control': 'no-store' } });
 
 type Seo = { title: string; description: string; image?: string; noindex?: boolean; status?: number; jsonld?: unknown[]; body?: string; pageKey?: string };
 
@@ -79,10 +82,14 @@ const faqLd = (faqs: { q: string; a: string }[]) =>
 // ---------- Automatic titles and descriptions ----------
 
 export function cityDefaults(d: Destination) {
-  const top = d.country === 'KE' ? 'safaris, game drives and day trips' : 'desert safaris, Burj Khalifa tickets, cruises and theme parks';
+  const top =
+    d.country === 'KE' ? 'safaris, game drives and day trips'
+    : d.slug === 'abu-dhabi' ? 'Grand Mosque tours, Ferrari World, Yas Island parks and city tours'
+    : d.slug === 'dubai' ? 'desert safaris, Burj Khalifa, dhow cruises and theme parks'
+    : 'tours, attractions and day trips';
   return {
-    title: `Things to Do in ${d.name}: Tours & Tickets${d.fromPrice ? ` from ${money(d.fromPrice)}` : ''}`,
-    description: `Book ${d.activityCount || 'the best'} ${d.name} tours and activities: ${top}. Instant confirmation, hotel pickup and free cancellation on most experiences.`,
+    title: `Things to Do in ${d.name}: Tours & Tickets`,
+    description: `Book ${d.activityCount ? `${d.activityCount} ` : ''}${d.name} tours: ${top}. Instant confirmation, hotel pickup, best prices.`,
   };
 }
 export function activityDefaults(a: ActivityCard) {
@@ -125,7 +132,7 @@ export function staticDefaults(path: string, settings: SettingsMap) {
 
 /** Every catalogue page with its automatic SEO (for the admin panel and the sitemap). */
 export async function catalogPages(env: Env): Promise<SeoItem[]> {
-  const [dests, acts, pkgs, routes] = await Promise.all([seoData.destinations(env), seoData.activities(env), seoData.packages(env), seoData.routes(env)]);
+  const [dests, acts, pkgs, routes] = await Promise.all([seoData.destinations(env), seoData.activities(env), seoData.livePackages(env), seoData.liveRoutes(env)]);
   return [
     ...dests.map((d) => ({ key: `city:${d.slug}`, kind: 'city' as const, path: `/things-to-do/${d.slug}`, label: `Things to do in ${d.name}`, image: abs(d.heroImage), defaults: cityDefaults(d), priority: '0.9' })),
     ...acts.map((a) => ({ key: `activity:${a.id}`, kind: 'activity' as const, path: `/things-to-do/${a.citySlug}/${a.slug}`, label: a.name, image: abs(a.image), defaults: activityDefaults(a), priority: a.popular ? '0.9' : '0.8' })),
@@ -206,7 +213,7 @@ async function seoFor(path: string, env: Env, cfg: PublicConfig): Promise<Seo> {
   const s = cfg.settings;
 
   if (path === '/') {
-    const [dests, acts, pkgs, routes] = await Promise.all([seoData.destinations(env), seoData.activities(env), seoData.packages(env), seoData.routes(env)]);
+    const [dests, acts, pkgs, routes] = await Promise.all([seoData.destinations(env), seoData.activities(env), seoData.livePackages(env), seoData.liveRoutes(env)]);
     return {
       ...staticDefaults('/', s),
       pageKey: '/',
@@ -214,7 +221,8 @@ async function seoFor(path: string, env: Env, cfg: PublicConfig): Promise<Seo> {
       body: wrap(
         `<h1>Dubai, Abu Dhabi and Kenya. Booked direct.</h1><p>Tours, desert safaris, transfers and holiday packages from the team that runs them. Instant confirmation, no hidden fees.</p>` +
           `<h2>Destinations</h2><ul>${dests.map((d) => `<li><a href="/things-to-do/${esc(d.slug)}">Things to do in ${esc(d.name)}</a></li>`).join('')}</ul>` +
-          `<h2>Best sellers</h2>${activityList(acts.filter((a) => a.popular).slice(0, 8))}<h2>Transfers</h2>${routeList(routes)}<h2>Holiday packages</h2>${packageList(pkgs)}`,
+          `<h2>Best sellers</h2>${activityList((acts.some((a) => a.popular) ? acts.filter((a) => a.popular) : acts).slice(0, 12))}` +
+          (routes.length ? `<h2>Transfers</h2>${routeList(routes)}` : '') + (pkgs.length ? `<h2>Holiday packages</h2>${packageList(pkgs)}` : ''),
       ),
     };
   }
@@ -257,7 +265,7 @@ async function seoFor(path: string, env: Env, cfg: PublicConfig): Promise<Seo> {
 
   if (path === '/transfers') {
     const routes = await seoData.routes(env);
-    return { ...staticDefaults(path, s), pageKey: path, image: `${SITE}/images/demo/hero-transfer.jpg`, jsonld: [crumbs([['Home', '/'], ['Transfers', path]]), itemList(routes.map((r) => [routeName(r), `/transfers/${r.slug}`]))], body: wrap(`<h1>Transfers in Dubai, Abu Dhabi and Nairobi</h1><p>Airport, city and inter-city transfers, and cars with driver by the half or full day. Fixed prices per car.</p>${routeList(routes)}`) };
+    return { ...staticDefaults(path, s), noindex: seoData.sample(env, 'transfer_routes'), pageKey: path, image: `${SITE}/images/demo/hero-transfer.jpg`, jsonld: [crumbs([['Home', '/'], ['Transfers', path]]), itemList(routes.map((r) => [routeName(r), `/transfers/${r.slug}`]))], body: wrap(`<h1>Transfers in Dubai, Abu Dhabi and Nairobi</h1><p>Airport, city and inter-city transfers, and cars with driver by the half or full day. Fixed prices per car.</p>${routeList(routes)}`) };
   }
 
   m = /^\/transfers\/([a-z0-9-]+)$/.exec(path);
@@ -266,7 +274,7 @@ async function seoFor(path: string, env: Env, cfg: PublicConfig): Promise<Seo> {
     const r = routes.find((x) => x.slug === m![1]);
     if (!r) return notFound();
     return {
-      ...routeDefaults(r), pageKey: `route:${r.slug}`, image: `${SITE}/images/demo/hero-transfer.jpg`,
+      ...routeDefaults(r), noindex: seoData.sample(env, 'transfer_routes'), pageKey: `route:${r.slug}`, image: `${SITE}/images/demo/hero-transfer.jpg`,
       jsonld: [crumbs([['Home', '/'], ['Transfers', '/transfers'], [routeName(r), path]]), routeLd(r, `${SITE}${path}`)],
       body: wrap(`<nav><a href="/">Home</a> › <a href="/transfers">Transfers</a></nav><h1>${esc(routeName(r))}</h1><p>${r.mode === 'hourly' ? `${r.hours} hours with your own driver` : `About ${mins(r.durationMin)}${r.distanceKm ? `, ${r.distanceKm} km` : ''}`}. Fixed price from ${esc(money(r.fromPrice))} per car, taxes${r.mode === 'hourly' ? '' : ' and tolls'} included.</p>`),
     };
@@ -274,7 +282,7 @@ async function seoFor(path: string, env: Env, cfg: PublicConfig): Promise<Seo> {
 
   if (path === '/holiday-packages') {
     const pkgs = await seoData.packages(env);
-    return { ...staticDefaults(path, s), pageKey: path, jsonld: [crumbs([['Home', '/'], ['Holiday packages', path]]), itemList(pkgs.map((p) => [p.title, `/holiday-packages/${p.slug}`]))], body: wrap(`<h1>Holiday packages</h1>${packageList(pkgs)}`) };
+    return { ...staticDefaults(path, s), noindex: seoData.sample(env, 'packages'), pageKey: path, jsonld: [crumbs([['Home', '/'], ['Holiday packages', path]]), itemList(pkgs.map((p) => [p.title, `/holiday-packages/${p.slug}`]))], body: wrap(`<h1>Holiday packages</h1>${packageList(pkgs)}`) };
   }
 
   m = /^\/holiday-packages\/([a-z0-9-]+)$/.exec(path);
@@ -282,7 +290,7 @@ async function seoFor(path: string, env: Env, cfg: PublicConfig): Promise<Seo> {
     const p = await seoData.package(env, m[1]);
     if (!p) return notFound();
     return {
-      ...packageDefaults(p), pageKey: `package:${p.id}`, image: abs(p.image),
+      ...packageDefaults(p), noindex: seoData.sample(env, 'packages'), pageKey: `package:${p.id}`, image: abs(p.image),
       jsonld: [crumbs([['Home', '/'], ['Holiday packages', '/holiday-packages'], [p.title, path]]), packageLd(p, `${SITE}${path}`), ...faqLd(p.faqs)],
       body: wrap(
         `<nav><a href="/">Home</a> › <a href="/holiday-packages">Holiday packages</a></nav><h1>${esc(p.title)}</h1><p>${esc(p.overview)}</p><h2>Itinerary</h2>` +
@@ -320,16 +328,22 @@ export async function withSeo(request: Request, env: Env, page: Response): Promi
   let seo: Seo;
   try {
     seo = await seoFor(path, env, cfg);
-  } catch {
-    return page;
+  } catch (e) {
+    // Data source slow or down: tell search engines to come back, never "not found".
+    console.error('seo data', path, e);
+    const h = new Headers(page.headers);
+    h.set('retry-after', '300');
+    h.set('cache-control', 'no-store');
+    return new Response(page.body, { status: 503, headers: h });
   }
   if (seo.status === 404 && !path.startsWith('/admin')) await log404(env, path, request.headers.get('referer') ?? '');
 
   const o = seo.pageKey ? cfg.pages[seo.pageKey] : undefined;
   let title = o?.title || seo.title;
-  if (!title.toLowerCase().includes((g.org.name || NAME).toLowerCase()) && g.titleSuffix && (title + g.titleSuffix).length <= 70) title += g.titleSuffix;
-  const description = o?.description || seo.description || g.defaultDescription;
-  const indexable = !seo.noindex && !seo.status && (o?.index === 'noindex' ? false : o?.index === 'index' ? true : g.defaultIndex);
+  if (!title.toLowerCase().includes((g.org.name || NAME).toLowerCase()) && g.titleSuffix && (title + g.titleSuffix).length <= 60) title += g.titleSuffix;
+  const description = clip(o?.description || seo.description || g.defaultDescription, 160);
+  // Only the real domain is indexed (the workers.dev preview never competes with olavoyage.ae).
+  const indexable = url.hostname === 'olavoyage.ae' && !seo.noindex && !seo.status && (o?.index === 'noindex' ? false : o?.index === 'index' ? true : g.defaultIndex);
   const canonical = o?.canonical || `${SITE}${path === '/' ? '/' : path}`;
   const ogImage = mediaUrl(o?.ogImage ?? '') || seo.image || mediaUrl(g.ogImage) || OG_DEFAULT;
   const twImage = mediaUrl(o?.ogImage ?? '') || seo.image || mediaUrl(g.twitterImage) || mediaUrl(g.ogImage) || OG_DEFAULT;
@@ -434,7 +448,12 @@ export async function sitemapXml(request: Request, env: Env): Promise<Response> 
 export async function sitemapPagesXml(request: Request, env: Env): Promise<Response> {
   void request;
   const cfg = await publicConfig(env);
-  const pages = await sitemapPages(env, cfg);
+  let pages: Awaited<ReturnType<typeof sitemapPages>>;
+  try {
+    pages = await sitemapPages(env, cfg);
+  } catch {
+    return unavailable();
+  }
   const today = new Date().toISOString().slice(0, 10);
   return text(
     `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages
@@ -447,7 +466,12 @@ export async function sitemapPagesXml(request: Request, env: Env): Promise<Respo
 export async function sitemapImagesXml(request: Request, env: Env): Promise<Response> {
   void request;
   const cfg = await publicConfig(env);
-  const pages = (await sitemapPages(env, cfg)).filter((p) => p.image);
+  let pages: Awaited<ReturnType<typeof sitemapPages>>;
+  try {
+    pages = (await sitemapPages(env, cfg)).filter((p) => p.image);
+  } catch {
+    return unavailable();
+  }
   return text(
     `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${pages
       .map((u) => `  <url><loc>${esc(u.loc)}</loc><image:image><image:loc>${esc(u.image)}</image:loc><image:title>${esc(u.alt)}</image:title></image:image></url>`)
@@ -461,7 +485,12 @@ export async function llmsTxt(request: Request, env: Env): Promise<Response> {
   void request;
   const cfg = await publicConfig(env);
   if (!cfg.settings.ai.enabled) return new Response('Not found', { status: 404 });
-  const [acts, pkgs, routes] = await Promise.all([seoData.activities(env), seoData.packages(env), seoData.routes(env)]);
+  let acts: ActivityCard[], pkgs: PackageCard[], routes: TransferRoute[];
+  try {
+    [acts, pkgs, routes] = await Promise.all([seoData.activities(env), seoData.livePackages(env), seoData.liveRoutes(env)]);
+  } catch {
+    return unavailable();
+  }
   const g = cfg.settings.global;
   const body = [
     `# ${g.org.name || NAME}`,
@@ -476,12 +505,10 @@ export async function llmsTxt(request: Request, env: Env): Promise<Response> {
     `- Support: ${g.org.email || 'info@olavoyage.ae'}, 24/7.`,
     '',
     '## Tours and tickets',
-    ...acts.map((a) => `- [${a.name}](${SITE}/things-to-do/${a.citySlug}/${a.slug}): ${a.cityName}, ${a.duration}, from ${money(a.fromPrice)}`),
-    '',
-    '## Transfers',
+    ...acts.map((a) => `- [${a.name}](${SITE}/things-to-do/${a.citySlug}/${a.slug}): ${[a.cityName, a.duration].filter(Boolean).join(', ')}, from ${money(a.fromPrice)}`),
+    ...(routes.length ? ['', '## Transfers'] : []),
     ...routes.map((r) => `- [${routeName(r)}](${SITE}/transfers/${r.slug}): ${r.mode === 'hourly' ? `${r.hours} hours` : `about ${mins(r.durationMin)}`}, from ${money(r.fromPrice)} per car`),
-    '',
-    '## Holiday packages',
+    ...(pkgs.length ? ['', '## Holiday packages'] : []),
     ...pkgs.map((p) => `- [${p.title}](${SITE}/holiday-packages/${p.slug}): ${p.nights} nights, from ${money(p.fromPrice)} per person`),
     '',
     '## Pages',

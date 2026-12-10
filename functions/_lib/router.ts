@@ -4,7 +4,7 @@
 // Logged-in endpoints read the Bubble user id and email from the signed session cookie and pass them
 // to Bubble themselves, so the browser can never act as another customer.
 import type {
-  ActivityCard, ActivityDetail, Booking, CartItem, CountryCode, Destination, PricedItem, GuestDetails, PackageCard, PackageDetail, Place, TransferRoute, User,
+  Booking, CartItem, CountryCode, PricedItem, GuestDetails, PackageCard, PackageDetail, Place, TransferRoute, User,
 } from '../../shared/types';
 import { BubbleError, callBubble } from './bubble';
 import { cached, purgeAll } from './cache';
@@ -418,20 +418,21 @@ const PRIVATE: Record<string, Handler> = {
 
 // ---------- Data for server-side SEO (same cached answers as the pages) ----------
 
-const quiet = async <T>(f: () => Promise<T>, fallback: T): Promise<T> => {
-  try {
-    return await f();
-  } catch {
-    return fallback;
-  }
-};
+// Errors are NOT hidden here: a slow or failing data source must not turn real pages into 404s
+// or shrink the sitemap. The SEO layer answers 503 (try again) instead.
+const isSample = (env: Env, part: 'transfer_routes' | 'packages') => useMock(env) || !BUBBLE_LIVE.has(part);
 export const seoData = {
-  destinations: (env: Env) => quiet(() => loadDestinations(env), [] as Destination[]),
-  activities: (env: Env, city?: string) => quiet(() => loadActivities(env, { city }), [] as ActivityCard[]),
-  activity: (env: Env, slug: string) => quiet(() => loadActivity(env, slug), null as ActivityDetail | null),
-  routes: (env: Env) => quiet(() => loadRoutes(env), [] as TransferRoute[]),
-  packages: (env: Env) => quiet(() => loadPackages(env, {}), [] as PackageCard[]),
-  package: (env: Env, slug: string) => quiet(() => loadPackage(env, slug), null as PackageDetail | null),
+  destinations: (env: Env) => loadDestinations(env),
+  activities: (env: Env, city?: string) => loadActivities(env, { city }),
+  activity: (env: Env, slug: string) => loadActivity(env, slug),
+  /** True while transfers / packages still show sample data: those pages stay out of Google. */
+  sample: (env: Env, part: 'transfer_routes' | 'packages') => isSample(env, part),
+  routes: (env: Env) => loadRoutes(env),
+  packages: (env: Env) => loadPackages(env, {}),
+  package: (env: Env, slug: string) => loadPackage(env, slug),
+  /** Only real (non-sample) transfers and packages, for the sitemap, home page and llms.txt. */
+  liveRoutes: async (env: Env) => (isSample(env, 'transfer_routes') ? [] : loadRoutes(env)),
+  livePackages: async (env: Env) => (isSample(env, 'packages') ? [] : loadPackages(env, {})),
 };
 
 export async function handle(request: Request, env: Env): Promise<Response> {

@@ -48,6 +48,14 @@ type RawTransfers = { rates: { rateId: string; transfers: RawTransfer[] }[]; are
 const CUR = 'AED';
 const aed = (amount: number) => ({ amount: Math.round(amount * 100) / 100, currency: CUR });
 const r2 = (n: number) => Math.round(n * 100) / 100;
+/** Clean page address: lowercase letters, digits and single dashes ("Auh City Tour + Grand Mosque" → "auh-city-tour-grand-mosque"). */
+export const cleanSlug = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+/** Tidies product names for display and search results: known short forms in capitals, single spaces. */
+export const prettyName = (s: string) =>
+  s.replace(/\s+/g, ' ').trim()
+    .replace(/\b(auh|bbq|dxb|dwc|vip|uae|atv|utv|suv|ufc)\b/gi, (m) => m.toUpperCase())
+    .replace(/\(([a-z])/g, (_, c: string) => `(${c.toUpperCase()})`)
+    .replace(/\/([a-z])/g, (_, c: string) => `/${c.toUpperCase()}`);
 export const slugify = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^\w\s-]/g, '').trim().replace(/[\s_]+/g, '-').replace(/-+/g, '-');
 const img = (u?: string) => (!u ? '' : u.startsWith('//') ? `https:${u}` : u);
 const country = (c: string): CountryCode => (c?.toUpperCase().startsWith('KE') ? 'KE' : 'AE');
@@ -114,11 +122,11 @@ function card(a: RawActivity): ActivityCard {
   const lowest = [modes.direct, modes.sic, modes.pvt].filter(Boolean).sort((x, y) => x!.amount - y!.amount)[0] ?? aed(a.from);
   return {
     id: a.id,
-    slug: a.slug || slugify(a.name),
+    slug: cleanSlug(a.slug || a.name),
     citySlug: slugify(a.city || 'dubai'),
     cityName: a.city || 'Dubai',
     country: c,
-    name: a.name,
+    name: prettyName(a.name),
     image: img(a.image) || img(a.comboImage),
     category: cat.name,
     categorySlug: cat.slug,
@@ -210,7 +218,8 @@ export async function liveDestinations(env: Env): Promise<Destination[]> {
 
 export async function liveActivity(env: Env, slug: string): Promise<ActivityDetail | null> {
   const list = await rawActivities(env);
-  const hit = list.find((a) => (a.slug || slugify(a.name)) === slug);
+  const want = cleanSlug(slug);
+  const hit = list.find((a) => cleanSlug(a.slug || a.name) === want);
   if (!hit) return null;
   const a = await rawDetail(env, hit.id);
   if (!a?.id) return null;

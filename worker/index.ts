@@ -5,6 +5,7 @@
 import type { Env } from '../functions/_lib/env';
 import { handleAdmin, serveMedia } from '../functions/_lib/admin/api';
 import { handle } from '../functions/_lib/router';
+import { cleanSlug } from '../functions/_lib/live-activities';
 import { catalogPages, llmsTxt, redirectFor, robotsTxt, sitemapImagesXml, sitemapPagesXml, sitemapXml, withSeo } from '../functions/_lib/seo';
 
 type WorkerEnv = Env & { ASSETS: Fetcher };
@@ -23,6 +24,13 @@ export default {
     if (pathname === '/sitemap-pages.xml') return sitemapPagesXml(request, env);
     if (pathname === '/sitemap-images.xml') return sitemapImagesXml(request, env);
     if (pathname === '/llms.txt') return llmsTxt(request, env);
+    // Old tour addresses with "+", double or trailing dashes → the clean address, permanently.
+    const tour = /^\/things-to-do\/([^/]+)\/([^/]+)\/?$/.exec(pathname);
+    if (tour && request.method === 'GET') {
+      const raw = decodeURIComponent(tour[2]);
+      const clean = cleanSlug(raw);
+      if (clean && clean !== raw) return Response.redirect(`${url.origin}/things-to-do/${tour[1]}/${clean}${url.search}`, 301);
+    }
     if (request.method === 'GET' && !pathname.startsWith('/admin')) {
       const redirect = await redirectFor(env, request);
       if (redirect) return redirect;
