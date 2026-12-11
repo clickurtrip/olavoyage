@@ -251,8 +251,12 @@ const PUBLIC: Record<string, Handler> = {
    * The body is never trusted: we only read the booking reference and ask Bubble, which asks Nomod.
    */
   nomod_webhook: async ({ env, params, request, mock: m }) => {
-    const key = new URL(request.url).searchParams.get('key');
-    if (!env.NOMOD_WEBHOOK_KEY || key !== env.NOMOD_WEBHOOK_KEY) return error(401, 'Unauthorized');
+    // Nomod shows our reply in its webhook log, so say which check failed (never the key itself).
+    const key = (new URL(request.url).searchParams.get('key') ?? '').trim();
+    const want = (env.NOMOD_WEBHOOK_KEY ?? '').trim();
+    if (!want) return error(401, 'Webhook key is not set on the website');
+    if (!key) return error(401, 'Webhook address has no ?key=');
+    if (key !== want) return error(401, `Webhook key does not match (got ${key.length} characters, expected ${want.length})`);
     if (bookingLive(env)) {
       // Nomod's payload shape varies by event; take the first value that looks like one of our file numbers.
       const find = (v: unknown, depth = 0): string => {
