@@ -7,6 +7,7 @@ import { CurrencyProvider } from '@/lib/currency';
 import { initTracking, pageView } from '@/lib/track';
 import Activity from '@/pages/Activity';
 import { BookingPage, BookingsList, PaymentReturn } from '@/pages/Bookings';
+import { InvoiceDoc, VoucherDoc } from '@/pages/Documents';
 import Checkout, { CartPage } from '@/pages/Checkout';
 import Home from '@/pages/Home';
 import { About, CancellationPolicy, Contact, NotFound, Privacy, Terms } from '@/pages/InfoPages';
@@ -61,6 +62,8 @@ export default function App() {
             <Route path="/payment/return" element={<PaymentReturn />} />
             <Route path="/bookings" element={<BookingsList />} />
             <Route path="/bookings/:id" element={<BookingPage />} />
+            <Route path="/bookings/:id/voucher" element={<VoucherDoc />} />
+            <Route path="/bookings/:id/invoice" element={<InvoiceDoc />} />
             <Route path="/login" element={<Navigate to="/bookings" replace />} />
             <Route path="/about" element={<About />} />
             <Route path="/contact" element={<Contact />} />

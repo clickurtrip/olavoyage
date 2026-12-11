@@ -28,7 +28,7 @@ const ITEM_STATUS: Record<BookingItem['status'], [string, 'green' | 'warn' | 'so
 };
 
 /** Who is logged in; null = not logged in. */
-function useMe() {
+export function useMe() {
   const [me, setMe] = useState<User | null | undefined>(undefined);
   useEffect(() => { api.me().then(setMe, () => setMe(null)); }, []);
   return [me, setMe] as const;
@@ -177,7 +177,8 @@ export function BookingPage() {
               </div>
               <div className="flex flex-wrap gap-2 print:hidden">
                 {d.status === 'pending_payment' && <Btn onClick={() => void payNow(d.id, setErr)}>Pay <Price value={d.total} /></Btn>}
-                {d.paid && <Btn variant="line" onClick={() => window.print()}><Download className="size-[18px]" />Save vouchers</Btn>}
+                {d.paid && <Link to={`/bookings/${encodeURIComponent(d.id)}/voucher`} className={btnClass('line')}><Download className="size-[18px]" />Vouchers</Link>}
+                {d.paid && <Link to={`/bookings/${encodeURIComponent(d.id)}/invoice`} className={btnClass('line')}><Download className="size-[18px]" />Invoice</Link>}
               </div>
             </div>
             {d.status === 'pending_payment' && d.expiresAt && <p className="flex items-center gap-2 rounded-xl bg-warn-soft px-3 py-2 text-sm text-warn"><TriangleAlert className="size-4" />Not paid yet. This booking is held until {fmtDateTime(d.expiresAt)}.</p>}
