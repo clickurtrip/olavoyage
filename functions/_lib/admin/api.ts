@@ -94,7 +94,12 @@ function validateSettings<K extends SettingsKey>(key: K, v: unknown): SettingsMa
       description: str(o.description, 500),
       foundingYear: str(o.foundingYear, 4),
       sameAs: (Array.isArray(o.sameAs) ? o.sameAs : []).map((u) => str(u, 300)).filter(Boolean).slice(0, 12),
+      legalName: str(o.legalName, 120) || DEFAULTS.global.org.legalName,
+      address: str(o.address, 200) || DEFAULTS.global.org.address,
+      trn: str(o.trn, 20).replace(/\s+/g, ''),
+      bookingsEmail: str(o.bookingsEmail, 120) || DEFAULTS.global.org.bookingsEmail,
     };
+    if (g.org.trn && !/^\d{15}$/.test(g.org.trn)) throw new Error('VAT TRN must be 15 digits');
     for (const u of g.org.sameAs) if (!isUrl(u)) throw new Error(`Social profile must be a full https:// address: ${u}`);
   }
   if (key === 'tracking') {
