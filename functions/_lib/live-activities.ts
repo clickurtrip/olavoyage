@@ -174,7 +174,10 @@ export const rawActivities = (env: Env) =>
 const rawDetail = (env: Env, id: string) =>
   cached('bubble_activity', { id }, async () => {
     const r = await callBubble<{ activities?: RawActivity[] }>(env, 'ov_activity_detail', { activity: id });
-    return r?.activities?.[0] ?? null;
+    const a = r?.activities?.[0] ?? null;
+    // Time slots only for products marked "Slot" in ClickUrTrip; rates of other products may still carry old slot lists.
+    if (a && a.slot === false) a.rates = (a.rates ?? []).map((x) => ({ ...x, slots: [] }));
+    return a;
   });
 
 /**
