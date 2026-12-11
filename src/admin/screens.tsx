@@ -187,6 +187,14 @@ export function GlobalScreen() {
           <Field label="Default X / Twitter image" hint="Empty = same as the social image."><ImageField value={g.twitterImage} onChange={(v) => set('twitterImage', v)} /></Field>
           <Field label="X / Twitter handle"><Input placeholder="@olavoyage" value={g.twitterHandle} onChange={(e) => set('twitterHandle', e.target.value)} /></Field>
         </Card>
+        <Card title="Company details (invoices, vouchers and emails)" className="lg:col-span-2">
+          <div className="grid gap-x-4 sm:grid-cols-2">
+            <Field label="Legal company name" hint="As on the trade licence."><Input value={g.org.legalName} onChange={(e) => setOrg('legalName', e.target.value)} /></Field>
+            <Field label="VAT TRN" hint="15 digits. Empty = invoices show no VAT line."><Input value={g.org.trn} onChange={(e) => setOrg('trn', e.target.value)} /></Field>
+            <Field label="Company address" hint="One line, as it should print on invoices."><Input value={g.org.address} onChange={(e) => setOrg('address', e.target.value)} /></Field>
+            <Field label="Bookings email" hint="Shown on vouchers, invoices and the booking pages."><Input value={g.org.bookingsEmail} onChange={(e) => setOrg('bookingsEmail', e.target.value)} /></Field>
+          </div>
+        </Card>
         <Card title="Business information (structured data for Google and AI)" className="lg:col-span-2">
           <div className="grid gap-x-4 sm:grid-cols-2">
             <Field label="Business name"><Input value={g.org.name} onChange={(e) => setOrg('name', e.target.value)} /></Field>

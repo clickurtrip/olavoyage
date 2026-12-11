@@ -45,7 +45,7 @@ const shell = (inner: string) => `<!doctype html><html><body style="margin:0;bac
 <tr><td style="padding-bottom:20px"><img src="${LOGO}" alt="Ola Voyage" width="160" height="44" style="display:block;border:0;width:160px;height:auto"></td></tr>
 ${inner}
 </table>
-<p style="font-size:12px;color:#78817C;margin:16px 0 0">Ola Voyage Tourism LLC · Dubai · <a href="${SITE}" style="color:#78817C">olavoyage.ae</a></p>
+<p style="font-size:12px;color:#78817C;margin:16px 0 0">Ola Voyage Tourism LLC SOC · Dubai · <a href="${SITE}" style="color:#78817C">olavoyage.ae</a></p>
 </td></tr></table></body></html>`;
 
 /** Login code email. */

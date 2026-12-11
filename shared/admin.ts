@@ -31,6 +31,12 @@ export type GlobalSeo = {
     sameAs: string[];
     description: string;
     foundingYear: string;
+    /** Company details printed on invoices, vouchers and emails. */
+    legalName: string;
+    address: string;
+    /** VAT TRN. Empty = invoices are issued without a VAT line. */
+    trn: string;
+    bookingsEmail: string;
   };
 };
 
@@ -135,6 +141,10 @@ export const DEFAULTS: SettingsMap = {
       sameAs: [],
       description: 'Ola Voyage Tourism LLC: tours, transfers and holiday packages in the UAE and Kenya, run by its own teams in Dubai and Nairobi.',
       foundingYear: '',
+      legalName: 'Ola Voyage Tourism LLC SOC',
+      address: 'Al Murar, Dubai, United Arab Emirates',
+      trn: '',
+      bookingsEmail: 'bookings@olavoyage.ae',
     },
   },
   tracking: {

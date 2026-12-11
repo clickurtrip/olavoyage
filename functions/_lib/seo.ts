@@ -56,7 +56,7 @@ function orgLd(cfg: PublicConfig) {
     '@type': 'TravelAgency',
     '@id': `${SITE}/#org`,
     name: o.name || NAME,
-    legalName: 'Ola Voyage Tourism LLC',
+    legalName: o.legalName || 'Ola Voyage Tourism LLC SOC',
     url: SITE,
     logo: mediaUrl(cfg.settings.global.logo) || LOGO,
     image: OG_DEFAULT,
@@ -374,7 +374,7 @@ export async function withSeo(request: Request, env: Env, page: Response): Promi
     v.pinterest ? `<meta name="p:domain_verify" content="${esc(v.pinterest)}">` : '',
     v.facebook ? `<meta name="facebook-domain-verification" content="${esc(v.facebook)}">` : '',
     v.yandex ? `<meta name="yandex-verification" content="${esc(v.yandex)}">` : '',
-    `<script>window.__OV=${JSON.stringify({ track: trackingConfig(cfg), heroAlt: alt }).replace(/</g, '\\u003c')}</script>`,
+    `<script>window.__OV=${JSON.stringify({ track: trackingConfig(cfg), heroAlt: alt, company: { name: g.org.name, legalName: g.org.legalName, address: g.org.address, trn: g.org.trn, email: g.org.email, bookingsEmail: g.org.bookingsEmail } }).replace(/</g, '\\u003c')}</script>`,
     ...(seo.jsonld ?? []).map(ldJson),
   ].join('');
 
@@ -498,7 +498,7 @@ export async function llmsTxt(request: Request, env: Env): Promise<Response> {
     `> ${cfg.settings.ai.llmsIntro.replace(/\n+/g, ' ')}`,
     '',
     '## Key facts',
-    '- Company: Ola Voyage Tourism LLC, Al Murar, Dubai, United Arab Emirates.',
+    `- Company: ${g.org.legalName || 'Ola Voyage Tourism LLC SOC'}, ${g.org.address || 'Al Murar, Dubai, United Arab Emirates'}.`,
     '- Sells: tours and attraction tickets, private transfers (airport, city, inter-city, car with driver by the half or full day) and holiday packages in the UAE and Kenya.',
     '- Prices include VAT. Payment by card, Apple Pay or Google Pay.',
     '- Cancellation: free up to 24 hours before most tours and 12 hours before transfers.',
