@@ -862,7 +862,34 @@ export function UsersScreen({ me }: { me: Me }) {
           </tbody>
         </table>
       </Card>
+      <LiveSetup />
     </>
+  );
+}
+
+/** Owner-only, one-off: prepares ClickUrTrip LIVE for the website. */
+function LiveSetup() {
+  const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle');
+  const [msg, setMsg] = useState('');
+  const run = async () => {
+    if (!confirm('Run the Ola Voyage setup on ClickUrTrip LIVE? It ticks the OlaVoyage.ae channel on all active products and fills their website prices. It runs in the background for a few minutes.')) return;
+    setState('busy');
+    setMsg('');
+    try {
+      await adminApi('live_setup', {});
+      setState('done');
+      setMsg('Started. ClickUrTrip is now updating products in the background (a few minutes).');
+    } catch (e) {
+      setState('idle');
+      setMsg(e instanceof Error ? e.message : 'Could not start.');
+    }
+  };
+  return (
+    <Card title="ClickUrTrip live setup (one-off)">
+      <p className="m-0 mb-3 text-sm text-muted">Ticks the OlaVoyage.ae selling channel on all active products in ClickUrTrip live and fills their website prices, so they can appear on olavoyage.ae. Safe to run again.</p>
+      <Btn onClick={() => void run()} disabled={state !== 'idle'}>{state === 'busy' ? 'Starting…' : state === 'done' ? 'Started' : 'Prepare live ClickUrTrip'}</Btn>
+      {msg && <p className="m-0 mt-3 text-sm">{msg}</p>}
+    </Card>
   );
 }
 

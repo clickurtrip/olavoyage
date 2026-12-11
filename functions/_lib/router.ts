@@ -441,7 +441,7 @@ export async function handle(request: Request, env: Env): Promise<Response> {
 
   if (name === 'health')
     return json({
-      ok: true, version: API_VERSION, mode: useMock(env) ? 'mock' : 'bubble', bubbleEndpoints: [...BUBBLE_LIVE],
+      ok: true, version: API_VERSION, mode: useMock(env) ? 'mock' : 'bubble', clickurtrip: (env.BUBBLE_API_BASE ?? '').includes('version-test') ? 'test' : env.BUBBLE_API_BASE ? 'live' : 'none', bubbleEndpoints: [...BUBBLE_LIVE],
       settings: {
         BUBBLE_API_BASE: !!env.BUBBLE_API_BASE, BUBBLE_API_TOKEN: !!env.BUBBLE_API_TOKEN, SESSION_SECRET: !!env.SESSION_SECRET,
         ADMIN_DB: !!env.ADMIN_DB, ZEPTOMAIL_TOKEN: !!env.ZEPTOMAIL_TOKEN, NOMOD_WEBHOOK_KEY: !!env.NOMOD_WEBHOOK_KEY, GOOGLE_MAPS_API_KEY: !!env.GOOGLE_MAPS_API_KEY, OPENAI_API_KEY: !!env.OPENAI_API_KEY, USE_MOCK: env.USE_MOCK === '1',
