@@ -258,7 +258,9 @@ const PUBLIC: Record<string, Handler> = {
       const find = (v: unknown, depth = 0): string => {
         if (typeof v === 'string') return isBookingRef(v) ? v : '';
         if (!v || typeof v !== 'object' || depth > 4) return '';
-        for (const k of ['reference_id', 'referenceId', 'booking', 'metadata', 'checkout', 'data', 'object']) {
+        if (Array.isArray(v)) { for (const x of v) { const hit = find(x, depth + 1); if (hit) return hit; } return ''; }
+        // Our booking number is sent to Nomod as the item SKU (data.items[0].sku).
+        for (const k of ['reference_id', 'referenceId', 'booking', 'sku', 'metadata', 'checkout', 'data', 'object', 'items']) {
           const hit = find((v as Record<string, unknown>)[k], depth + 1);
           if (hit) return hit;
         }
