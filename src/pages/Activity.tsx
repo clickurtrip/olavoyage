@@ -139,8 +139,12 @@ function BookingCard({ a, choice, setPax, onChangeOption }: { a: ActivityDetail;
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <span className="text-[13px] text-muted">{MODE_SHORT[mode]}{needsArea && area ? ` · ${area.name}` : ''}</span>
           <div className="text-right">
-            <small className="text-[13px] text-muted">{est.ok ? `per person, ${n} guest${n > 1 ? 's' : ''}` : 'per person'}</small>
-            {est.ok ? <Price value={{ amount: est.perPerson, currency: option.adult.currency }} className="block font-display text-[26px] font-extrabold" /> : <b className="block text-sm text-warn">{est.note}</b>}
+            {est.ok ? (
+              <>
+                <div className="flex items-baseline justify-end gap-1"><Price value={{ amount: est.perPerson, currency: option.adult.currency }} className="font-display text-[26px] font-extrabold" /><span className="text-[13px] text-muted">/ person</span></div>
+                {n > 1 && <small className="block text-[13px] text-muted">Total <Price value={{ amount: est.total, currency: option.adult.currency }} className="font-semibold text-ink" /> for {n} guests</small>}
+              </>
+            ) : <b className="block text-sm text-warn">{est.note}</b>}
           </div>
         </div>
         <div className="flex items-center justify-between gap-3 rounded-xl bg-lime-soft px-3.5 py-2.5">
@@ -252,8 +256,8 @@ function OptionCard({ a, o, on, choice, onSelect, onMode, onArea }: {
         {est.ok ? (
           <>
             {mode === 'direct' && o.wasAdult && <Price value={o.wasAdult} className="block text-xs text-muted line-through" />}
-            <Price value={{ amount: est.perPerson, currency: o.adult.currency }} className="font-display text-[19px] font-extrabold" />
-            <small className="block text-xs text-muted">per person{n > 1 ? `, ${n} guests` : ''}</small>
+            <Price value={{ amount: est.perPerson, currency: o.adult.currency }} className="font-display text-[19px] font-extrabold" /> <span className="text-xs text-muted">/ person</span>
+            {n > 1 && <small className="block text-xs text-muted">Total <Price value={{ amount: est.total, currency: o.adult.currency }} /> for {n} guests</small>}
             <small className="block text-[11.5px] text-muted">{mode === 'direct' ? 'Ticket only' : mode === 'sic' ? 'Incl. shared transfer' : `Incl. private ${est.car?.name ?? 'car'}`}</small>
           </>
         ) : (
