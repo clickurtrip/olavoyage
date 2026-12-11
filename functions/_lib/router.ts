@@ -16,7 +16,8 @@ import { liveActivities, liveActivity, liveActivityQuote, liveCountryOf, liveDes
 import type { Session } from './session';
 import { clearSessionCookie, clearWhoCookie, createSessionCookie, readSession, whoCookie } from './session';
 import { canSend, clearChallengeCookie, createChallenge, verifyChallenge } from './otp';
-import { bookingEmail, MailError, otpEmail, sendMail } from './mailer';
+import { bookingEmail, MailError, opsEmail, otpEmail, sendMail } from './mailer';
+import { getSettings } from './admin/store';
 import { saveLead } from './admin/store';
 import { chat } from './chat';
 import { checkPickups, livePickupLocations, placeResolve, placeSearch } from './pickup';
@@ -297,6 +298,13 @@ async function mailBooking(env: Env, email: string, name: string | undefined, b:
     await sendMail(env, { email, name }, `Booking confirmed: ${b.id}`, bookingEmail(b, name));
   } catch (e) {
     console.error('booking email', e);
+  }
+  // Tell the operations team (Admin → Global settings → New booking alert).
+  try {
+    const list = (await getSettings(env)).global.org.opsEmails || 'bookings@olavoyage.ae';
+    for (const to of list.split(/[\s,;]+/).filter(Boolean)) await sendMail(env, { email: to, name: 'Ola Voyage operations' }, `NEW PAID BOOKING ${b.id}: action needed (${b.items[0]?.title ?? ''}, ${b.firstDate})`, opsEmail(b, email));
+  } catch (e) {
+    console.error('ops booking email', e);
   }
 }
 

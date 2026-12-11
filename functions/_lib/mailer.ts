@@ -82,3 +82,35 @@ export function bookingEmail(b: Booking, name?: string) {
 <tr><td style="padding-top:24px"><a href="${SITE}/bookings/${encodeURIComponent(b.id)}/voucher" style="display:inline-block;background:${GREEN};color:#1F2500;font-weight:700;text-decoration:none;padding:13px 22px;border-radius:12px">View vouchers</a> &nbsp; <a href="${SITE}/bookings/${encodeURIComponent(b.id)}/invoice" style="color:#1F2500;font-weight:700">Invoice</a></td></tr>
 <tr><td style="font-size:13px;line-height:1.6;color:#4B5450;padding-top:20px">Need help? Reply to this email, or chat with us on olavoyage.ae, any time.</td></tr>`);
 }
+
+/** Internal alert to the operations team for a new paid booking: everything needed to fulfil it, plus a checklist. */
+export function opsEmail(b: Booking, email: string) {
+  const td = 'style="padding:6px 10px;border-bottom:1px solid #E6E9E4;vertical-align:top;font-size:13px"';
+  const items = b.items.map((i, n) => `<tr><td ${td}>${n + 1}</td><td ${td}><b>${esc(i.title)}</b><br>${esc(i.summary)}</td><td ${td}>${esc(i.date)}${i.time ? `<br>${esc(i.time)}` : ''}</td><td ${td}>${esc(i.voucher?.pickupPlace ?? '')}</td><td ${td}>${esc(i.status)}</td><td ${td} align="right">${esc(i.price.currency)} ${i.price.amount.toFixed(2)}</td></tr>`).join('');
+  const p = b.payment;
+  return `<div style="font-family:Arial,sans-serif;color:${INK};max-width:760px">
+<h2 style="margin:0 0 4px">New paid booking ${esc(b.id)}</h2>
+<p style="margin:0 0 14px;color:#4B5450">Booked on olavoyage.ae. The file is already in ClickUrTrip under ${esc(b.id)}.</p>
+<table cellpadding="0" cellspacing="0" style="font-size:13px;margin-bottom:14px">
+<tr><td style="padding:2px 12px 2px 0;color:#78817C">Lead guest</td><td><b>${esc(b.lead.name)}</b></td></tr>
+<tr><td style="padding:2px 12px 2px 0;color:#78817C">Email</td><td>${esc(b.lead.email || email)}</td></tr>
+<tr><td style="padding:2px 12px 2px 0;color:#78817C">Mobile</td><td>${esc(b.lead.mobile ?? '')}</td></tr>
+<tr><td style="padding:2px 12px 2px 0;color:#78817C">Paid</td><td><b>${esc(b.total.currency)} ${(p?.amount ?? b.total.amount).toFixed(2)}</b>${p ? ` by ${esc(p.method)} · Nomod ref ${esc(p.id)}` : ''}</td></tr>
+<tr><td style="padding:2px 12px 2px 0;color:#78817C">Service dates</td><td>${esc(b.firstDate)}${b.lastDate !== b.firstDate ? ` to ${esc(b.lastDate)}` : ''}</td></tr>
+</table>
+<table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%;margin-bottom:16px">
+<tr style="background:#F2F4EF;font-size:12px"><th align="left" style="padding:6px 10px">#</th><th align="left" style="padding:6px 10px">Service</th><th align="left" style="padding:6px 10px">Date / time</th><th align="left" style="padding:6px 10px">Pickup</th><th align="left" style="padding:6px 10px">Status</th><th align="right" style="padding:6px 10px">Amount</th></tr>
+${items}
+</table>
+<div style="background:#FFF6E0;border-radius:10px;padding:12px 16px;font-size:13px">
+<b>To do</b>
+<ol style="margin:6px 0 0 18px;padding:0">
+<li>Open file ${esc(b.id)} in ClickUrTrip and check the services, date, time and pax.</li>
+<li>Book with the supplier and confirm availability. If anything is not possible, contact the guest the same day.</li>
+<li>Assign the driver and car for every pickup, and add driver details at least 12 hours before.</li>
+<li>Upload tickets / supplier vouchers to the file.</li>
+<li>Reply to this email with "done" so the team knows it is handled.</li>
+</ol></div>
+<p style="font-size:12px;color:#78817C;margin-top:14px">Guest vouchers: ${SITE}/bookings/${encodeURIComponent(b.id)}/voucher (the guest must be logged in). Change who gets these alerts in Admin → Global settings → Company details.</p>
+</div>`;
+}

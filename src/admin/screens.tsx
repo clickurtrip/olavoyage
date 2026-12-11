@@ -193,6 +193,7 @@ export function GlobalScreen() {
             <Field label="VAT TRN" hint="15 digits. Empty = invoices show no VAT line."><Input value={g.org.trn} onChange={(e) => setOrg('trn', e.target.value)} /></Field>
             <Field label="Company address" hint="One line, as it should print on invoices."><Input value={g.org.address} onChange={(e) => setOrg('address', e.target.value)} /></Field>
             <Field label="Bookings email" hint="Shown on vouchers, invoices and the booking pages."><Input value={g.org.bookingsEmail} onChange={(e) => setOrg('bookingsEmail', e.target.value)} /></Field>
+            <Field label="New booking alert to (team)" hint="Each paid booking is emailed here with what to do. Separate several with commas."><Input value={g.org.opsEmails} onChange={(e) => setOrg('opsEmails', e.target.value)} /></Field>
           </div>
         </Card>
         <Card title="Business information (structured data for Google and AI)" className="lg:col-span-2">

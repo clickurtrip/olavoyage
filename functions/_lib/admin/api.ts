@@ -98,7 +98,9 @@ function validateSettings<K extends SettingsKey>(key: K, v: unknown): SettingsMa
       address: str(o.address, 200) || DEFAULTS.global.org.address,
       trn: str(o.trn, 20).replace(/\s+/g, ''),
       bookingsEmail: str(o.bookingsEmail, 120) || DEFAULTS.global.org.bookingsEmail,
+      opsEmails: str(o.opsEmails, 400).split(/[\s,;]+/).filter(Boolean).join(', '),
     };
+    for (const e of g.org.opsEmails.split(', ').filter(Boolean)) if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(e)) throw new Error(`Not an email address: ${e}`);
     if (g.org.trn && !/^\d{15}$/.test(g.org.trn)) throw new Error('VAT TRN must be 15 digits');
     for (const u of g.org.sameAs) if (!isUrl(u)) throw new Error(`Social profile must be a full https:// address: ${u}`);
   }

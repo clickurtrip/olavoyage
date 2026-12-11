@@ -37,6 +37,8 @@ export type GlobalSeo = {
     /** VAT TRN. Empty = invoices are issued without a VAT line. */
     trn: string;
     bookingsEmail: string;
+    /** Team emails told about every new paid booking (comma separated). */
+    opsEmails: string;
   };
 };
 
@@ -145,6 +147,7 @@ export const DEFAULTS: SettingsMap = {
       address: 'Al Murar, Dubai, United Arab Emirates',
       trn: '',
       bookingsEmail: 'bookings@olavoyage.ae',
+      opsEmails: 'bookings@olavoyage.ae',
     },
   },
   tracking: {
