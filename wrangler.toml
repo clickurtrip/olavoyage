@@ -15,9 +15,9 @@ command = "npm run build"
 
 # Not secret. Real Bubble data is used only after BUBBLE_API_TOKEN is added as a secret in Cloudflare,
 # and only for the parts listed in BUBBLE_LIVE (functions/_lib/router.ts). USE_MOCK = "1" forces sample data everywhere.
-# Test version: https://clickurtrip.com/version-test/api/1.1/wf  ·  Live: https://clickurtrip.com/api/1.1/wf
+# Test version: https://clickurtrip.com/api/1.1/wf  ·  Live: https://clickurtrip.com/api/1.1/wf
 [vars]
-BUBBLE_API_BASE = "https://clickurtrip.com/version-test/api/1.1/wf"
+BUBBLE_API_BASE = "https://clickurtrip.com/api/1.1/wf"
 USE_MOCK = "0"
 MAIL_FROM = "noreply@olavoyage.ae"
 MAIL_FROM_NAME = "Ola Voyage"
