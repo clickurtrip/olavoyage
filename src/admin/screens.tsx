@@ -162,7 +162,7 @@ export function Dashboard() {
 // ---------- Global SEO ----------
 
 export function GlobalScreen() {
-  useTitle('Global SEO · Ola Voyage admin');
+  useTitle('Global settings · Ola Voyage admin');
   const { draft: g, setDraft, bar, loadError } = useSection('global');
   if (loadError) return <Err msg={loadError} />;
   if (!g) return <Loading />;
@@ -170,7 +170,7 @@ export function GlobalScreen() {
   const setOrg = <K extends keyof typeof g.org>(k: K, v: (typeof g.org)[K]) => setDraft({ ...g, org: { ...g.org, [k]: v } });
   return (
     <>
-      <H1 right={bar}>Global SEO</H1>
+      <H1 right={bar}>Global settings (SEO & company)</H1>
       <div className="grid gap-3 lg:grid-cols-2">
         <Card title="Website titles and descriptions">
           <Field label="Home page title" count={g.homeTitle.length} max={60}><Input value={g.homeTitle} onChange={(e) => set('homeTitle', e.target.value)} /></Field>
@@ -690,7 +690,7 @@ export function AiScreen() {
         </Card>
         <Card title="What AI answers use" className="lg:col-span-2">
           <ul className="m-0 flex flex-col gap-1 pl-5 text-sm">
-            <li>Business information from <Link to="/admin/global">Global SEO</Link> (structured data on every page).</li>
+            <li>Business information from <Link to="/admin/global">Global settings</Link> (structured data on every page).</li>
             <li>FAQs for each activity: added in ClickUrTrip on the activity (they appear on its page and in its structured data).</li>
             <li>Clear page titles and descriptions from <Link to="/admin/pages">Pages</Link>.</li>
             <li>Author profiles and articles come with the blog (phase 3).</li>

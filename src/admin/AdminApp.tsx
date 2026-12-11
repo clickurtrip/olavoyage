@@ -96,7 +96,7 @@ function Login({ onIn }: { onIn: (m: Me) => void }) {
 
 const NAV = [
   { to: '', label: 'Dashboard', icon: '▦' },
-  { to: 'global', label: 'Global SEO', icon: '⚙' },
+  { to: 'global', label: 'Global settings', icon: '⚙' },
   { to: 'tracking', label: 'Tracking & consent', icon: '◎' },
   { to: 'pages', label: 'Pages', icon: '▤' },
   { to: 'redirects', label: 'Redirects', icon: '↪' },
