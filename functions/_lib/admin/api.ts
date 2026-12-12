@@ -405,18 +405,22 @@ const H: Record<string, H> = {
     return { id, url: `/media/${id}` };
   },
 
-  /** One-off: runs ov-fill-selling-channels on ClickUrTrip LIVE (ticks OlaVoyage.ae and fills website prices). */
+  /** One-off: on ClickUrTrip LIVE, ticks OlaVoyage.ae on products (and fills website prices) and on transfer rates. */
   live_setup: async (c) => {
     if (!c.env.BUBBLE_API_TOKEN) throw new Error('The ClickUrTrip API token is not set.');
-    const res = await fetch('https://clickurtrip.com/api/1.1/wf/ov-fill-selling-channels', {
-      method: 'POST',
-      headers: { authorization: `Bearer ${c.env.BUBBLE_API_TOKEN}`, 'content-type': 'application/json' },
-      body: '{}',
-    });
-    const text = (await res.text()).slice(0, 300);
-    if (!res.ok) throw new Error(`ClickUrTrip live answered ${res.status}: ${text}`);
-    await addHistory(c.env, c.me.e, 'setting', 'clickurtrip-live', 'Ran live setup (ov-fill-selling-channels)', null, null);
-    return { ok: true, answer: text };
+    const run = async (wf: string) => {
+      const res = await fetch(`https://clickurtrip.com/api/1.1/wf/${wf}`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${c.env.BUBBLE_API_TOKEN}`, 'content-type': 'application/json' },
+        body: '{}',
+      });
+      const text = (await res.text()).slice(0, 300);
+      if (!res.ok) throw new Error(`ClickUrTrip live answered ${res.status} for ${wf}: ${text}`);
+      return text;
+    };
+    const answer = [await run('ov-fill-selling-channels'), await run('ov-fill-transfer-channels')].join(' | ');
+    await addHistory(c.env, c.me.e, 'setting', 'clickurtrip-live', 'Ran live setup (activity and transfer selling channels)', null, null);
+    return { ok: true, answer };
   },
 
   users_list: async (c) => {
