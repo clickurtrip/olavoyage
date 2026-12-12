@@ -98,7 +98,7 @@ export function RouteLink({ r }: { r: TransferRoute }) {
           <Icon className="size-4 shrink-0 text-lime-d" />
           <span className="truncate">{name}</span>
         </b>
-        <small className="text-[12.5px] text-muted">{r.mode === 'hourly' ? 'Car with driver' : minutesText(r.durationMin)} · per car</small>
+        <small className="text-[12.5px] text-muted">{r.mode === 'hourly' ? 'Car with driver' : r.durationMin ? minutesText(r.durationMin) : 'Fixed price'} · per car</small>
       </div>
       <Price value={r.fromPrice} className="font-display font-extrabold whitespace-nowrap" />
     </Link>

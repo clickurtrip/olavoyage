@@ -265,7 +265,7 @@ async function seoFor(path: string, env: Env, cfg: PublicConfig): Promise<Seo> {
 
   if (path === '/transfers') {
     const routes = await seoData.routes(env);
-    return { ...staticDefaults(path, s), noindex: seoData.sample(env, 'transfer_routes'), pageKey: path, image: `${SITE}/images/demo/hero-transfer.jpg`, jsonld: [crumbs([['Home', '/'], ['Transfers', path]]), itemList(routes.map((r) => [routeName(r), `/transfers/${r.slug}`]))], body: wrap(`<h1>Transfers in Dubai, Abu Dhabi and Nairobi</h1><p>Airport, city and inter-city transfers, and cars with driver by the half or full day. Fixed prices per car.</p>${routeList(routes)}`) };
+    return { ...staticDefaults(path, s), noindex: await seoData.sample(env, 'transfer_routes'), pageKey: path, image: `${SITE}/images/demo/hero-transfer.jpg`, jsonld: [crumbs([['Home', '/'], ['Transfers', path]]), itemList(routes.map((r) => [routeName(r), `/transfers/${r.slug}`]))], body: wrap(`<h1>Transfers in Dubai, Abu Dhabi and Nairobi</h1><p>Airport, city and inter-city transfers, and cars with driver by the half or full day. Fixed prices per car.</p>${routeList(routes)}`) };
   }
 
   m = /^\/transfers\/([a-z0-9-]+)$/.exec(path);
@@ -274,7 +274,7 @@ async function seoFor(path: string, env: Env, cfg: PublicConfig): Promise<Seo> {
     const r = routes.find((x) => x.slug === m![1]);
     if (!r) return notFound();
     return {
-      ...routeDefaults(r), noindex: seoData.sample(env, 'transfer_routes'), pageKey: `route:${r.slug}`, image: `${SITE}/images/demo/hero-transfer.jpg`,
+      ...routeDefaults(r), noindex: await seoData.sample(env, 'transfer_routes'), pageKey: `route:${r.slug}`, image: `${SITE}/images/demo/hero-transfer.jpg`,
       jsonld: [crumbs([['Home', '/'], ['Transfers', '/transfers'], [routeName(r), path]]), routeLd(r, `${SITE}${path}`)],
       body: wrap(`<nav><a href="/">Home</a> › <a href="/transfers">Transfers</a></nav><h1>${esc(routeName(r))}</h1><p>${r.mode === 'hourly' ? `${r.hours} hours with your own driver` : `About ${mins(r.durationMin)}${r.distanceKm ? `, ${r.distanceKm} km` : ''}`}. Fixed price from ${esc(money(r.fromPrice))} per car, taxes${r.mode === 'hourly' ? '' : ' and tolls'} included.</p>`),
     };
@@ -282,7 +282,7 @@ async function seoFor(path: string, env: Env, cfg: PublicConfig): Promise<Seo> {
 
   if (path === '/holiday-packages') {
     const pkgs = await seoData.packages(env);
-    return { ...staticDefaults(path, s), noindex: seoData.sample(env, 'packages'), pageKey: path, jsonld: [crumbs([['Home', '/'], ['Holiday packages', path]]), itemList(pkgs.map((p) => [p.title, `/holiday-packages/${p.slug}`]))], body: wrap(`<h1>Holiday packages</h1>${packageList(pkgs)}`) };
+    return { ...staticDefaults(path, s), noindex: await seoData.sample(env, 'packages'), pageKey: path, jsonld: [crumbs([['Home', '/'], ['Holiday packages', path]]), itemList(pkgs.map((p) => [p.title, `/holiday-packages/${p.slug}`]))], body: wrap(`<h1>Holiday packages</h1>${packageList(pkgs)}`) };
   }
 
   m = /^\/holiday-packages\/([a-z0-9-]+)$/.exec(path);
@@ -290,7 +290,7 @@ async function seoFor(path: string, env: Env, cfg: PublicConfig): Promise<Seo> {
     const p = await seoData.package(env, m[1]);
     if (!p) return notFound();
     return {
-      ...packageDefaults(p), noindex: seoData.sample(env, 'packages'), pageKey: `package:${p.id}`, image: abs(p.image),
+      ...packageDefaults(p), noindex: await seoData.sample(env, 'packages'), pageKey: `package:${p.id}`, image: abs(p.image),
       jsonld: [crumbs([['Home', '/'], ['Holiday packages', '/holiday-packages'], [p.title, path]]), packageLd(p, `${SITE}${path}`), ...faqLd(p.faqs)],
       body: wrap(
         `<nav><a href="/">Home</a> › <a href="/holiday-packages">Holiday packages</a></nav><h1>${esc(p.title)}</h1><p>${esc(p.overview)}</p><h2>Itinerary</h2>` +

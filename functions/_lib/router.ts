@@ -20,6 +20,7 @@ import { bookingEmail, MailError, opsEmail, otpEmail, sendMail } from './mailer'
 import { getSettings } from './admin/store';
 import { saveLead } from './admin/store';
 import { chat } from './chat';
+import { liveTransferPlaces, liveTransferRoutes, liveTransferSearch, livePriceTransfer, transferData } from './live-transfers';
 import { checkPickups, livePickupLocations, placeResolve, placeSearch } from './pickup';
 import { isBookingRef, liveBookingCreate, liveBookingDetail, liveBookingsList, livePaymentLink, livePaymentVerify } from './live-booking';
 
@@ -55,6 +56,8 @@ const bookingLive = (env: Env) => !useMock(env) && BUBBLE_LIVE.has('booking');
 async function preprice(env: Env, items: CartItem[]) {
   const pre = new Map<string, PricedItem>();
   const countries = new Map<string, CountryCode | undefined>();
+  const t = items.some((x) => x.kind === 'transfer') ? await liveTransfers(env) : null;
+  if (t) for (const i of items.filter((x) => x.kind === 'transfer')) pre.set(i.key, await livePriceTransfer(env, t, i));
   if (!activitiesLive(env)) return { pre, countries };
   for (const i of items.filter((x) => x.kind === 'activity')) {
     pre.set(i.key, await livePriceActivity(env, i));
@@ -102,15 +105,20 @@ const loadActivity = (env: Env, slug: string) =>
     activitiesLive(env) ? liveActivity(env, slug) : mock.activity(slug),
   );
 
+/** ClickUrTrip transfer rates (null = not available yet: the site keeps its sample transfers, kept out of Google). */
+const liveTransfers = async (env: Env) => (useMock(env) ? null : transferData(env));
+
 const loadPlaces = (env: Env) =>
-  cached('transfer_places', {}, async () =>
-    useMock(env) || !BUBBLE_LIVE.has('transfer_places') ? mock.transferPlaces() : listOf<Place>(await callBubble(env, 'ov_transfer_places', {}), 'places'),
-  );
+  cached('transfer_places', {}, async (): Promise<Place[]> => {
+    const d = await liveTransfers(env);
+    return d ? liveTransferPlaces(env, d) : mock.transferPlaces();
+  });
 
 const loadRoutes = (env: Env) =>
-  cached('transfer_routes', {}, async () =>
-    useMock(env) || !BUBBLE_LIVE.has('transfer_routes') ? mock.transferRoutes() : listOf<TransferRoute>(await callBubble(env, 'ov_transfer_routes', {}), 'routes'),
-  );
+  cached('transfer_routes', {}, async (): Promise<TransferRoute[]> => {
+    const d = await liveTransfers(env);
+    return d ? liveTransferRoutes(d) : mock.transferRoutes();
+  });
 
 const loadPackages = (env: Env, p: { country?: string }) =>
   cached('packages', p, async () =>
@@ -169,7 +177,8 @@ const PUBLIC: Record<string, Handler> = {
     if (!p.from || !p.to) return error(400, mode === 'hourly' ? 'Please choose where we pick you up.' : 'Please choose where we pick you up and where you are going.', 'missing_places');
     if (mode !== 'hourly' && p.from === p.to) return error(400, 'Pickup and drop-off are the same place.', 'same_place');
     if (p.returnDate && p.returnDate < p.date) return error(400, 'The return date is before the pickup date.', 'bad_return');
-    const r = m ? mock.transferSearch(p) : await callBubble<Record<string, unknown> | null>(env, 'ov_transfer_search', p);
+    const live = await liveTransfers(env);
+    const r = live ? await liveTransferSearch(env, live, p) : mock.transferSearch(p);
     if (r && 'error' in r && r.error) return error(400, String(r.error), 'wrong_type');
     return r ?? error(404, "We don't cover that route yet. Chat with us or email info@olavoyage.ae for a quote.", 'no_route');
   },
@@ -434,7 +443,8 @@ const PRIVATE: Record<string, Handler> = {
 
 // Errors are NOT hidden here: a slow or failing data source must not turn real pages into 404s
 // or shrink the sitemap. The SEO layer answers 503 (try again) instead.
-const isSample = (env: Env, part: 'transfer_routes' | 'packages') => useMock(env) || !BUBBLE_LIVE.has(part);
+const isSample = async (env: Env, part: 'transfer_routes' | 'packages') =>
+  part === 'transfer_routes' ? !(await liveTransfers(env)) : useMock(env) || !BUBBLE_LIVE.has(part);
 export const seoData = {
   destinations: (env: Env) => loadDestinations(env),
   activities: (env: Env, city?: string) => loadActivities(env, { city }),
@@ -445,8 +455,8 @@ export const seoData = {
   packages: (env: Env) => loadPackages(env, {}),
   package: (env: Env, slug: string) => loadPackage(env, slug),
   /** Only real (non-sample) transfers and packages, for the sitemap, home page and llms.txt. */
-  liveRoutes: async (env: Env) => (isSample(env, 'transfer_routes') ? [] : loadRoutes(env)),
-  livePackages: async (env: Env) => (isSample(env, 'packages') ? [] : loadPackages(env, {})),
+  liveRoutes: async (env: Env) => ((await isSample(env, 'transfer_routes')) ? [] : loadRoutes(env)),
+  livePackages: async (env: Env) => ((await isSample(env, 'packages')) ? [] : loadPackages(env, {})),
 };
 
 export async function handle(request: Request, env: Env): Promise<Response> {
