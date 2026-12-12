@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { BedDouble, Car, Check, MapPin, MessageCircle, PawPrint, Plane, Ticket, Utensils, X } from 'lucide-react';
-import type { PackageDetail, PackageQuote, Rooms } from '@shared/types';
+import type { PackageDetail, PackageQuote, Rooms, User } from '@shared/types';
 import { PackageCard } from '@/components/Cards';
 import { Layout } from '@/components/Layout';
 import { Counter, DateField, GuestsField } from '@/components/Pickers';
-import { Btn, Crumbs, ErrorBox, Pill, Price, Rating, Skeleton, savePct } from '@/components/ui';
+import { Btn, Crumbs, ErrorBox, Field, Pill, Price, Rating, Skeleton, inputClass, savePct } from '@/components/ui';
+import { OtpLogin } from '@/components/OtpLogin';
 import { api } from '@/lib/api';
 import { openChat } from '@/components/ChatWidget';
 import { useCart } from '@/lib/cart';
@@ -49,7 +50,89 @@ export function PackagesList() {
 
 const HL_ICONS = [PawPrint, BedDouble, Utensils, Plane, Ticket, Car];
 
+function RoomsFields({ rooms, setRooms }: { rooms: Rooms; setRooms: (r: Rooms) => void }) {
+  const guests = rooms.adults + rooms.childrenWithBed + rooms.childrenNoBed;
+  return (
+    <div className="rounded-xl border border-line">
+      <GuestsField label="Rooms and guests" summary={`${plural(rooms.rooms, 'room')} · ${plural(guests, 'guest')}`}>
+        <Counter label="Rooms" value={rooms.rooms} onChange={(n) => setRooms({ ...rooms, rooms: n })} min={1} max={6} />
+        <Counter label="Adults" value={rooms.adults} onChange={(n) => setRooms({ ...rooms, adults: n })} min={1} />
+        <Counter label="Children with bed" hint="Age 6–11" value={rooms.childrenWithBed} onChange={(n) => setRooms({ ...rooms, childrenWithBed: n })} />
+        <Counter label="Children without bed" hint="Age 2–5" value={rooms.childrenNoBed} onChange={(n) => setRooms({ ...rooms, childrenNoBed: n })} />
+        <Counter label="Infants" hint="Under 2" value={rooms.infants} onChange={(n) => setRooms({ ...rooms, infants: n })} max={4} />
+      </GuestsField>
+    </div>
+  );
+}
+
+/** Live packages: the guest sends a request; our team confirms the price and sends a secure payment link. */
+function PackageRequest({ p }: { p: PackageDetail }) {
+  const [date, setDate] = useState('');
+  const [rooms, setRooms] = useState<Rooms>({ rooms: 1, adults: 2, childrenWithBed: 0, childrenNoBed: 0, infants: 0 });
+  const [user, setUser] = useState<User | null>(null);
+  const [login, setLogin] = useState(false);
+  const [mobile, setMobile] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [ref, setRef] = useState('');
+  useEffect(() => {
+    api.me().then((u) => { setUser(u); setMobile((m) => m || u.mobile || ''); }, () => setUser(null));
+  }, []);
+  const send = async () => {
+    setErr('');
+    if (!date) return setErr('Please pick a start date.');
+    if (!/^\+?[0-9 ]{8,16}$/.test(mobile.trim())) return setErr('Please enter a mobile number with country code, e.g. +971 50 123 4567.');
+    setBusy(true);
+    try {
+      const r = await api.packageRequest({ packageId: p.id, date, ...rooms, mobile: mobile.trim(), note: note.trim() });
+      setRef(r.ref);
+      track('generate_lead', { item_name: p.title, item_category: 'package', value: p.fromPrice.amount, currency: p.fromPrice.currency });
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <aside className="flex flex-col gap-3 rounded-[20px] border border-line bg-white p-5 shadow-card lg:sticky lg:top-[132px]">
+      <div className="text-right">
+        <small className="text-[13px] text-muted">from, per person</small>
+        <Price value={p.fromPrice} className="block font-display text-[26px] font-extrabold" />
+      </div>
+      {ref ? (
+        <div className="flex flex-col gap-2 rounded-xl bg-lime-soft p-4 text-sm">
+          <b className="flex items-center gap-2 text-lime-d"><Check className="size-4" />Request sent · {ref}</b>
+          <p>Our team is checking hotels for your dates and will email {user?.email ?? 'you'} the confirmed price, usually within a few hours. You pay only after you accept it, by a secure payment link.</p>
+        </div>
+      ) : login && !user ? (
+        <OtpLogin title="Log in to send your request" sub="We'll email you a 6-digit code. Your confirmed price is sent to this email." onDone={(u) => { setUser(u); setMobile((m) => m || u.mobile || ''); setLogin(false); }} />
+      ) : (
+        <>
+          <div className="rounded-xl border border-line"><DateField label="Start date" value={date} onChange={setDate} min={addDaysIso(7)} /></div>
+          <RoomsFields rooms={rooms} setRooms={setRooms} />
+          {user && (
+            <>
+              <div className="rounded-xl border border-line px-3 py-2"><Field label="Mobile with WhatsApp"><input type="tel" autoComplete="tel" value={mobile} onChange={(e) => setMobile(e.target.value)} placeholder="+971 50 123 4567" className={inputClass} /></Field></div>
+              <div className="rounded-xl border border-line px-3 py-2"><Field label="Anything we should know? (optional)"><textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Hotel preference, flights, special occasion…" className={cn(inputClass, 'resize-none')} /></Field></div>
+            </>
+          )}
+          {err && <p className="rounded-xl bg-warn-soft px-3 py-2 text-sm text-warn">{err}</p>}
+          <Btn block disabled={busy} onClick={() => (user ? void send() : setLogin(true))}>{user ? 'Send booking request' : 'Request to book'}</Btn>
+          <p className="text-center text-[13px] text-muted">No payment now. We confirm the final price first.</p>
+        </>
+      )}
+      <button type="button" onClick={() => { track('generate_lead', { item_name: p.title, item_category: 'package' }); openChat(`Hi, I'd like to customise "${p.title}".`); }} className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border-[1.5px] border-line font-bold"><MessageCircle className="size-[18px]" />Customise this trip</button>
+    </aside>
+  );
+}
+
 function PackageBooking({ p }: { p: PackageDetail }) {
+  if (p.requestOnly) return <PackageRequest p={p} />;
+  return <PackageBookingNow p={p} />;
+}
+
+function PackageBookingNow({ p }: { p: PackageDetail }) {
   const nav = useNavigate();
   const cart = useCart();
   const [date, setDate] = useState('');
@@ -136,12 +219,12 @@ export function PackagePage() {
               <h1 className="text-[clamp(24px,3vw,32px)] font-extrabold">{p.title}</h1>
               <div className="flex flex-wrap items-center gap-4 text-sm text-ink2">
                 <Rating value={p.rating} count={p.reviews} />
-                <span className="inline-flex items-center gap-1.5"><MapPin className="size-4" />{p.cities.map((c) => `${c.name} ${c.nights}N`).join(' · ')}</span>
+                <span className="inline-flex items-center gap-1.5"><MapPin className="size-4" />{p.cities.map((c) => (c.nights ? `${c.name} ${c.nights}N` : c.name)).join(' · ')}</span>
               </div>
             </div>
             <div className="grid grid-cols-1 items-start gap-10 py-7 lg:grid-cols-[minmax(0,1fr)_380px]">
               <div className="min-w-0">
-                <p className="text-ink2">{p.overview}</p>
+                {p.overview && <p className="text-ink2">{p.overview}</p>}
                 <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-4">
                   {p.highlights.map((h, i) => {
                     const I = HL_ICONS[i % HL_ICONS.length];
@@ -149,10 +232,11 @@ export function PackagePage() {
                   })}
                 </div>
                 <div className="no-scrollbar sticky top-[64px] z-10 mt-6 flex gap-1.5 overflow-x-auto border-b border-line bg-white md:top-[118px]">
-                  {[['itinerary', 'Itinerary'], ['inclusions', 'Inclusions'], ['hotels', 'Hotels'], ['policies', 'Policies']].map(([id, l]) => (
+                  {([['itinerary', 'Itinerary', p.itinerary.length], ['inclusions', 'Inclusions', p.inclusions.length + p.exclusions.length], ['hotels', 'Hotels', p.hotels.length], ['policies', 'Policies', 1]] as const).filter((t) => t[2]).map(([id, l]) => (
                     <button key={id} type="button" onClick={() => goto(id)} className={cn('border-b-[2.5px] px-3.5 py-3 text-[14.5px] font-semibold whitespace-nowrap', tab === id ? 'border-lime-d text-ink' : 'border-transparent text-muted')}>{l}</button>
                   ))}
                 </div>
+                {p.itinerary.length > 0 && (
                 <section id="itinerary" className="scroll-mt-[180px] py-6">
                   <h2 className="mb-4 text-[21px] font-extrabold">Day by day</h2>
                   <ol className="flex flex-col">
@@ -172,6 +256,8 @@ export function PackagePage() {
                     ))}
                   </ol>
                 </section>
+                )}
+                {p.inclusions.length + p.exclusions.length > 0 && (
                 <section id="inclusions" className="scroll-mt-[180px] border-t border-line py-6">
                   <h2 className="mb-4 text-[21px] font-extrabold">What's included</h2>
                   <div className="grid grid-cols-1 gap-4 text-sm text-ink2 sm:grid-cols-2">
@@ -179,6 +265,8 @@ export function PackagePage() {
                     <ul className="flex flex-col gap-2">{p.exclusions.map((x) => <li key={x} className="flex gap-2"><X className="mt-0.5 size-4 shrink-0 text-sale" />{x}</li>)}</ul>
                   </div>
                 </section>
+                )}
+                {p.hotels.length > 0 && (
                 <section id="hotels" className="scroll-mt-[180px] border-t border-line py-6">
                   <h2 className="mb-4 text-[21px] font-extrabold">Where you'll stay</h2>
                   <div className="flex flex-col gap-3">
@@ -190,6 +278,7 @@ export function PackagePage() {
                     ))}
                   </div>
                 </section>
+                )}
                 <section id="policies" className="scroll-mt-[180px] flex flex-col gap-2.5 border-t border-line py-6">
                   <h2 className="mb-2 text-[21px] font-extrabold">Policies</h2>
                   <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm text-ink2">{p.policies.map((x) => <li key={x}>{x}</li>)}</ul>

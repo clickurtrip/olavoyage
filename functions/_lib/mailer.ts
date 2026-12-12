@@ -37,9 +37,9 @@ export async function sendMail(env: Env, to: { email: string; name?: string }, s
   }
 }
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
-const shell = (inner: string) => `<!doctype html><html><body style="margin:0;background:#F5F7F3;font-family:Inter,Arial,sans-serif;color:${INK}">
+export const shell = (inner: string) => `<!doctype html><html><body style="margin:0;background:#F5F7F3;font-family:Inter,Arial,sans-serif;color:${INK}">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F5F7F3;padding:32px 16px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:16px;padding:32px">
 <tr><td style="padding-bottom:20px"><img src="${LOGO}" alt="Ola Voyage" width="160" height="44" style="display:block;border:0;width:160px;height:auto"></td></tr>
@@ -56,9 +56,9 @@ export function otpEmail(code: string, name?: string) {
 <tr><td style="font-size:14px;line-height:1.6;color:#4B5450">It works for 10 minutes. If you didn't ask for it, you can ignore this email.</td></tr>`);
 }
 
-const money = (amount: number, currency: string) =>
+export const money = (amount: number, currency: string) =>
   `${currency} ${amount.toLocaleString('en', { minimumFractionDigits: currency === 'INR' || currency === 'KES' ? 0 : 2, maximumFractionDigits: 2 })}`;
-const longDate = (iso: string) => {
+export const longDate = (iso: string) => {
   const d = new Date(`${iso.slice(0, 10)}T00:00:00Z`);
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 };

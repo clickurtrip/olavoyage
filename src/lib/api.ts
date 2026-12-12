@@ -45,6 +45,8 @@ export const api = {
   package: (slug: string) => call<PackageDetail>('package', { slug }, 'GET'),
   packageQuote: (p: { packageId: string; date: string; rooms: number; adults: number; childrenWithBed: number; childrenNoBed: number; infants: number }) =>
     call<PackageQuote>('package_quote', p),
+  packageRequest: (p: { packageId: string; date: string; rooms: number; adults: number; childrenWithBed: number; childrenNoBed: number; infants: number; mobile: string; note: string }) =>
+    call<{ ref: string }>('package_request', { ...p, attribution: getAttribution() }),
   rates: () => call<Rates>('rates'),
   pickupLocations: () => call<PickupLocations>('pickup_locations'),
   placeSearch: (q: string, areaId: string | undefined, session: string) => call<PlaceSuggestion[]>('place_search', { q, areaId, session }),

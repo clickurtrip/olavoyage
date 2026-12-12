@@ -296,6 +296,8 @@ export type PackageDetail = PackageCard & {
   validTill?: string;
   minPax: number;
   faqs: Faq[];
+  /** Live ClickUrTrip packages: guests send a booking request, staff confirm the price and send a payment link. */
+  requestOnly?: boolean;
 };
 
 export type Rooms = { rooms: number; adults: number; childrenWithBed: number; childrenNoBed: number; infants: number };

@@ -21,6 +21,7 @@ import { bookingEmail, MailError, opsEmail, otpEmail, sendMail } from './mailer'
 import { getSettings } from './admin/store';
 import { saveLead } from './admin/store';
 import { chat } from './chat';
+import { packageData, packageRequest, toCard } from './live-packages';
 import { liveTransferPlaces, liveTransferRoutes, liveTransferSearch, livePriceTransfer, transferData } from './live-transfers';
 import { checkPickups, livePickupLocations, placeResolve, placeSearch } from './pickup';
 import { isBookingRef, liveBookingCreate, liveBookingDetail, liveBookingsList, livePaymentLink, livePaymentVerify } from './live-booking';
@@ -121,15 +122,20 @@ const loadRoutes = (env: Env) =>
     return d ? liveTransferRoutes(d) : mock.transferRoutes();
   });
 
+/** ClickUrTrip packages marked "OV Online" (null = none yet: the site keeps its sample packages, kept out of Google). */
+const livePackages = async (env: Env) => (useMock(env) ? null : packageData(env));
+
 const loadPackages = (env: Env, p: { country?: string }) =>
-  cached('packages', p, async () =>
-    useMock(env) || !BUBBLE_LIVE.has('packages') ? mock.packages(p) : listOf<PackageCard>(await callBubble(env, 'ov_packages_list', p), 'packages'),
-  );
+  cached('packages', p, async (): Promise<PackageCard[]> => {
+    const d = await livePackages(env);
+    return d ? d.filter((x) => !p.country || x.country === p.country).map(toCard) : mock.packages(p);
+  });
 
 const loadPackage = (env: Env, slug: string) =>
-  cached('package', { slug }, async () =>
-    useMock(env) || !BUBBLE_LIVE.has('package') ? mock.packageDetail(slug) : ((await callBubble<{ package?: PackageDetail }>(env, 'ov_package_detail', { slug }))?.package ?? null),
-  );
+  cached('package', { slug }, async (): Promise<PackageDetail | null> => {
+    const d = await livePackages(env);
+    return d ? (d.find((x) => x.slug === slug) ?? null) : mock.packageDetail(slug);
+  });
 
 const PUBLIC_CACHED: Record<string, Handler> = {
   destinations: async ({ env }) => loadDestinations(env),
@@ -386,6 +392,27 @@ const PRIVATE: Record<string, Handler> = {
     return json(user, { headers: { 'set-cookie': whoCookie(p.name || p.email, secureOf(request)) } });
   },
 
+  /** Live packages: a booking request (no payment). ClickUrTrip gets a Package query; staff send the price and a payment link. */
+  package_request: async ({ env, params, session, mock: m }) => {
+    const email = session?.p?.email ?? '';
+    const r = {
+      packageId: str(params.packageId), date: str(params.date), rooms: num(params.rooms, 1), adults: num(params.adults, 2),
+      childrenWithBed: num(params.childrenWithBed), childrenNoBed: num(params.childrenNoBed), infants: num(params.infants),
+      mobile: str(params.mobile).trim(), note: str(params.note).trim().slice(0, 1000), ...attributionForBubble(params.attribution),
+    };
+    if (!email) return error(401, 'Please log in to continue.', 'login_required');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date) || r.date <= new Date().toISOString().slice(0, 10)) return error(400, 'Please pick a start date.', 'bad_date');
+    if (!/^\+?[0-9 ]{8,16}$/.test(r.mobile)) return error(400, 'Please enter a mobile number with country code, e.g. +971 50 123 4567.', 'invalid_mobile');
+    if (r.adults < 1 || r.rooms < 1 || r.rooms > 6 || r.adults + r.childrenWithBed + r.childrenNoBed > 30) return error(400, 'Please check rooms and guests.', 'bad_guests');
+    if (m) return { ref: 'PK-DEMO' };
+    const list = await livePackages(env);
+    if (!list) return error(400, 'Packages cannot be requested online right now. Please chat with us or email info@olavoyage.ae.', 'not_available');
+    const res = await packageRequest(env, list, r, { email, name: session?.p?.name ?? '' });
+    if ('error' in res) return error(400, res.error!, 'request_failed');
+    await saveLead(env, 'package_request', res.ref, email, 0, params.attribution);
+    return res;
+  },
+
   booking_create: async ({ env, uid, params, session, mock: m }) => {
     const items = Array.isArray(params.items) ? (params.items as CartItem[]).slice(0, 20) : [];
     const guest = params.guest as GuestDetails | undefined;
@@ -482,7 +509,7 @@ const PRIVATE: Record<string, Handler> = {
 // Errors are NOT hidden here: a slow or failing data source must not turn real pages into 404s
 // or shrink the sitemap. The SEO layer answers 503 (try again) instead.
 const isSample = async (env: Env, part: 'transfer_routes' | 'packages') =>
-  part === 'transfer_routes' ? !(await liveTransfers(env)) : useMock(env) || !BUBBLE_LIVE.has(part);
+  part === 'transfer_routes' ? !(await liveTransfers(env)) : !(await livePackages(env));
 export const seoData = {
   destinations: (env: Env) => loadDestinations(env),
   activities: (env: Env, city?: string) => loadActivities(env, { city }),

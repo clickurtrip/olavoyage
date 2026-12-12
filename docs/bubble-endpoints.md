@@ -209,3 +209,16 @@ Asks Nomod for the checkout status. If paid (first time only): file paid, Query 
   - **Out:** `{ lineId, cost, sell }`.
 - **Return trips:** a return priced from one RT rate is one line. A return made of two one-way rates is two lines (the second is marked "Return leg").
 - **After payment:** `Online-Booking-Confirm` has a new step, "Confirm website transfer lines". For each transfer line that has no activity, it runs ClickUrTrip's own **Confirm-Transfers-from-Quote**, which creates the Transfer Booking, Individual and Service Booking, the supplier purchase and the invoice.
+
+## Holiday packages (added 12 Dec 2026, Bubble test)
+
+Packages are **request to book**: the site shows the "from" price, the guest sends a request, staff confirm the price and send a Nomod payment link from ClickUrTrip.
+
+- **`ov_package_data`** (new, POST, no params): every Tour Package with **Status = Published** and **OV Online = yes**.
+  Returns `{packages:[{id, slug, title, cover, gallery[], cc, nights, days, minPax, baseAdults, from, cur, validFrom, validTill, tags[], cities[], itinerary[{day,title,text}], inc[], exc[], lines[{svc, opt, city, nights, hotel, stars, meal}]}]}`.
+  The site hides packages whose Starting Rate is 0 or whose Rate Valid Till has passed. Cached like the other data (purge with `cache_purge`).
+- **`ov_booking_create`**: new optional param **`status`** (Query Status, display name such as `No Quote`; default stays Awaiting Payment).
+  A package request sends `service: "Package"`, `status: "No Quote"`, so it gets a `PQ-` number and shows as a new package query to price.
+
+What staff do: build the package in the package builder, set Status = Published, tick **OV Online**, fill Starting Rate, Rate Valid Till, cover image, itinerary and inclusions.
+When a request arrives (email to bookings@olavoyage.ae plus the PQ query), price it, then send the guest the Nomod payment link.
