@@ -15,7 +15,7 @@ import * as mock from './mock';
 import { liveActivities, liveActivity, liveActivityQuote, liveCountryOf, liveDestinations, livePriceActivity } from './live-activities';
 import type { Session } from './session';
 import { clearSessionCookie, clearWhoCookie, createSessionCookie, readSession, whoCookie } from './session';
-import { clearWaCookie, waDone, waLoginOn, waStart, waState, waWebhook } from './wa-login';
+import { clearWaCookie, waDone, waForward, waLoginOn, waStart, waState, waWebhook } from './wa-login';
 import { canSend, clearChallengeCookie, createChallenge, verifyChallenge } from './otp';
 import { bookingEmail, MailError, opsEmail, otpEmail, sendMail } from './mailer';
 import { getSettings } from './admin/store';
@@ -240,9 +240,9 @@ const PUBLIC: Record<string, Handler> = {
 
   wa_start: async ({ env, params, request }) => {
     if (!waLoginOn(env)) return error(503, 'WhatsApp login is not available right now. Please log in with your email.', 'wa_off');
-    const r = await waStart(env, str(params.mobile), secureOf(request));
-    if ('error' in r) return error(400, r.error ?? '', 'wa_bad_mobile');
-    return json({ link: r.link, code: r.code }, { headers: { 'set-cookie': r.cookie } });
+    const r = await waStart(env, str(params.mobile), secureOf(request), request.headers.get('cf-connecting-ip') ?? '');
+    if ('error' in r) return error(400, r.error ?? '', 'wa_start');
+    return json({ link: r.link, code: r.code, expiresIn: r.expiresIn }, { headers: { 'set-cookie': r.cookie } });
   },
 
   wa_poll: async ({ env, request }) => {
@@ -250,7 +250,7 @@ const PUBLIC: Record<string, Handler> = {
     const s = await waState(env, request);
     if (s.state !== 'verified') return { state: s.state };
     if (!s.email) return { state: 'need_email' };
-    await waDone(env, request);
+    if (!(await waDone(env, request))) return { state: 'none' };
     return loginByEmail(env, s.email, s.name ?? '', secureOf(request), [clearWaCookie()], s.mobile);
   },
 
@@ -262,7 +262,7 @@ const PUBLIC: Record<string, Handler> = {
     if (s.state !== 'verified') return error(400, 'Your WhatsApp check has expired. Please start again.', 'wa_expired');
     const check = env.ZEPTOMAIL_TOKEN ? await verifyChallenge(env, request, email, str(params.code).trim()) : mock.otpVerify(email, str(params.code).trim(), name) ? 'ok' : 'wrong';
     if (check !== 'ok') return error(check === 'wrong' ? 401 : 400, check === 'wrong' ? 'That code is not right. Please check and try again.' : 'Please ask for a new email code.', `otp_${check}`);
-    await waDone(env, request, { mobile: s.mobile, email, name });
+    if (!(await waDone(env, request, { mobile: s.mobile, email, name }))) return error(400, 'Your WhatsApp check has expired. Please start again.', 'wa_expired');
     return loginByEmail(env, email, name, secureOf(request), [clearChallengeCookie(), clearWaCookie()], s.mobile);
   },
 
@@ -510,7 +510,8 @@ export async function handle(request: Request, env: Env): Promise<Response> {
       },
     });
 
-  if (name === 'whatsapp_webhook') return waWebhook(request, env);
+  if (name === 'wa/webhook') return waWebhook(request, env);
+  if (name === 'wa/forward') return waForward(request, env);
 
   const handler = PUBLIC_CACHED[name] ?? PUBLIC[name] ?? PRIVATE[name];
   if (!handler) return error(404, `Unknown endpoint: ${name}`, 'unknown_endpoint');

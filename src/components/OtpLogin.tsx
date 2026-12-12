@@ -110,6 +110,15 @@ function WhatsAppLogin({ onDone, onEmail, title }: { onDone: (u: User) => void; 
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const started = useRef(0);
+  const ttl = useRef(600);
+  const [left, setLeft] = useState(0);
+  useEffect(() => {
+    if (step !== 'send') return;
+    const tick = () => setLeft(Math.max(0, Math.round(ttl.current - (Date.now() - started.current) / 1000)));
+    tick();
+    const t = window.setInterval(tick, 1000);
+    return () => window.clearInterval(t);
+  }, [step]);
 
   const finish = (user: User) => {
     track('login', { method: 'whatsapp' });
@@ -123,7 +132,7 @@ function WhatsAppLogin({ onDone, onEmail, title }: { onDone: (u: User) => void; 
     let stop = false;
     const poll = async () => {
       if (stop) return;
-      if (Date.now() - started.current > 11 * 60_000) {
+      if (Date.now() - started.current > (ttl.current + 30) * 1000) {
         setErr('The code has expired. Please ask for a new one.');
         setStep('mobile');
         return;
@@ -159,6 +168,7 @@ function WhatsAppLogin({ onDone, onEmail, title }: { onDone: (u: User) => void; 
       const r = await api.waStart(mobile.trim());
       setLink(r.link);
       setCode(r.code);
+      ttl.current = r.expiresIn || 600;
       started.current = Date.now();
       setStep('send');
     } catch (x) {
@@ -228,7 +238,11 @@ function WhatsAppLogin({ onDone, onEmail, title }: { onDone: (u: User) => void; 
         <a href={link} target="_blank" rel="noreferrer" className="inline-flex items-center justify-center gap-2 rounded-full bg-[#25D366] px-5 py-3 text-[15px] font-bold text-white">
           <MessageCircle className="size-5" />Verify on WhatsApp
         </a>
-        <p className="text-sm text-muted">Your code: <b className="tracking-[3px] text-ink">{code}</b> · Waiting for your message…</p>
+        <p className="text-sm text-muted">
+          Your code: <b className="tracking-[2px] text-ink">{code}</b> ·{' '}
+          {left > 0 ? <>waiting for your message ({Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')})</> : 'code expired'}
+        </p>
+        {left === 0 && <Btn type="button" onClick={() => { setStep('mobile'); setErr(''); }}>Get a new code</Btn>}
         {alert}
         <div className="flex flex-wrap items-center gap-3">
           <button type="button" onClick={() => { setStep('mobile'); setErr(''); }} className="text-sm text-muted underline">Change number</button>
