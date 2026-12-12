@@ -220,6 +220,45 @@ export async function livePriceTransfer(env: Env, d: Data, i: CartItem): Promise
   return { key: i.key, price: v.price, needs };
 }
 
+// ---------- Booking: one ClickUrTrip transfer line per leg ----------
+
+export type TransferLeg = {
+  rateId: string; transferType: 'Private Transfer' | 'Sharing Transfer'; date: string; time?: string;
+  pickupArea: string; dropArea: string; pickupLocation?: string; vehicleId?: string;
+  adults: number; children: number; infants: number;
+  sell: number; unitSell?: number; adultSell?: number; childSell?: number; back: boolean;
+};
+
+/** Re-prices the item, then splits it into the lines ClickUrTrip keeps (way there, and way back when booked as two rates). */
+export async function transferLegs(env: Env, d: Data, i: CartItem): Promise<{ legs: TransferLeg[]; total: number } | { error: string }> {
+  const priced = await livePriceTransfer(env, d, i);
+  if (!priced.price) return { error: priced.error ?? 'This car is not available any more.' };
+  const from = await areaOf(env, d, i.fromId ?? '');
+  const to = await areaOf(env, d, i.toId ?? '');
+  if (!from || !to) return { error: 'This route is not available any more.' };
+  const hotel = (id?: string) => (id?.startsWith(LOC) ? id.slice(LOC.length) : undefined);
+  const { adults, children, infants } = i.pax;
+  const leg = (rateId: string, back: boolean): TransferLeg | null => {
+    const r = d.rates.find((x) => x.id === rateId);
+    if (!r) return null;
+    const shared = isShared(r);
+    const adultSell = shared ? pos(r.adult) : undefined;
+    const childSell = shared ? pos(r.child) || pos(r.adult) : undefined;
+    const sell = shared ? adultSell! * adults + childSell! * children : pos(r.unit);
+    return {
+      rateId, transferType: shared ? 'Sharing Transfer' : 'Private Transfer', back,
+      date: back ? i.returnDate ?? i.date : i.date, time: back ? i.returnTime : i.time,
+      pickupArea: (back ? to : from).id, dropArea: (back ? from : to).id, pickupLocation: hotel(back ? i.toId : i.fromId),
+      vehicleId: shared ? undefined : r.vehicles[0]?.id, adults, children, infants,
+      sell: Math.round(sell * 100) / 100, unitSell: shared ? undefined : pos(r.unit), adultSell, childSell,
+    };
+  };
+  const ids = i.refId.split('~');
+  const legs = ids.map((id, n) => leg(id, n === 1));
+  if (legs.some((l) => !l)) return { error: 'This car is not available any more.' };
+  return { legs: legs as TransferLeg[], total: priced.price.amount };
+}
+
 // ---------- Popular routes (SEO pages): airport to area, cheapest private car ----------
 
 const slug = (s: string) => s.toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');

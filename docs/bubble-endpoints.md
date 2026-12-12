@@ -197,3 +197,14 @@ Asks Nomod for the checkout status. If paid (first time only): file paid, Query 
 - OpenAI Chat Completions (default gpt-5.4-mini, reasoning off) with tools: list_destinations, search_activities, get_activity, quote_activity (same data as the pages, read through the Worker, never Bubble directly) and save_enquiry (D1 table `chat_enquiries` + email to bookings@olavoyage.ae).
 - Brand rule: speaks only as Ola Voyage; any "ClickUrTrip" in data or replies is replaced. B2B/agents are helped and their details saved as kind "b2b".
 - Secrets/vars in Cloudflare: `OPENAI_API_KEY` (required), optional `CHAT_MODEL` (any OpenAI chat model id), `CHAT_DAILY_LIMIT` (default 1500 messages/day), `CHAT_ENQUIRY_EMAIL`. Limit: 25 messages per visitor per 10 min.
+
+## Transfer bookings (added 12 Dec 2026, Bubble test)
+
+- **`ov_booking_create`** has a new optional input, **`service`** (Services option, sent by its name, e.g. `Transfer`). When it is empty it defaults to Activity, so activity bookings work as before. A booking with only transfers sends `Transfer`, which gives it a Transfer query number (TQ-…).
+- **`ov_booking_add_transfer`** (cqOjg) adds one transfer line (Add To Quote) per leg.
+  - **In:** `quote`, `transfer_rate`, `transfer_type` (`Private Transfer` / `Sharing Transfer`), `date` (pickup date and time, India clock), `pickup_area`, `drop_area`, `pickup_location`?, `vehicle`?, `vehicle_count`?, `adults`, `children`?, `infants`?, `sell` (what the guest pays for this leg), `unit_sell`? (private), `adult_sell`?/`child_sell`? (shared), `note`?.
+  - **Cost** comes from the rate's Purchase prices: per car × cars for private, per adult/child for shared. **Selling** is the website price.
+  - It also adds the line and the Transfer service to the quote, updates the quote totals and runs Per-Pax-Breakup.
+  - **Out:** `{ lineId, cost, sell }`.
+- **Return trips:** a return priced from one RT rate is one line. A return made of two one-way rates is two lines (the second is marked "Return leg").
+- **After payment:** `Online-Booking-Confirm` has a new step, "Confirm website transfer lines". For each transfer line that has no activity, it runs ClickUrTrip's own **Confirm-Transfers-from-Quote**, which creates the Transfer Booking, Individual and Service Booking, the supplier purchase and the invoice.

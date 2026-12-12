@@ -10,6 +10,7 @@ import type { ActivityQuote, Booking, BookingItem, CartItem, GuestDetails } from
 import { BubbleError, callBubble } from './bubble';
 import type { D1Like, Env } from './env';
 import { checkTimes, quoteWithBook, serviceTimes, type BookLine } from './live-activities';
+import { transferData, transferLegs, type TransferLeg } from './live-transfers';
 
 const TABLE = `CREATE TABLE IF NOT EXISTS ov_bookings (
   id TEXT PRIMARY KEY, uid TEXT NOT NULL, email TEXT NOT NULL, quote_id TEXT NOT NULL, checkouts TEXT NOT NULL DEFAULT '[]',
@@ -51,12 +52,21 @@ export async function liveBookingCreate(
   p: { uid: string; email: string; items: CartItem[]; guest: GuestDetails; coupon?: string; source?: string; attribution?: string },
 ): Promise<Booking | { error: string }> {
   if (p.coupon) return { error: 'Promo codes are not available for online payment yet. Please remove the code to continue.' };
-  if (p.items.some((i) => i.kind !== 'activity'))
-    return { error: 'Transfers and holiday packages can be booked online soon. For now please chat with us or email info@olavoyage.ae for those.' };
+  if (p.items.some((i) => i.kind === 'package'))
+    return { error: 'Holiday packages can be booked online soon. For now please chat with us or email info@olavoyage.ae.' };
 
   // Price every line again on the server (never trust the browser) and collect what ClickUrTrip needs.
   const lines: { item: CartItem; q: ActivityQuote; book: BookLine; total: number }[] = [];
+  const rides: { item: CartItem; legs: TransferLeg[]; total: number }[] = [];
+  const td = p.items.some((i) => i.kind === 'transfer') ? await transferData(env) : null;
   for (const i of p.items) {
+    if (i.kind === 'transfer') {
+      if (!td) return { error: 'Transfers cannot be booked online right now. Please chat with us or email info@olavoyage.ae.' };
+      const t = await transferLegs(env, td, i);
+      if ('error' in t) return { error: `${i.title}: ${t.error}` };
+      rides.push({ item: i, ...t });
+      continue;
+    }
     const r = await quoteWithBook(env, { activityId: i.refId, optionId: i.optionId ?? '', transferId: i.transferId ?? 'direct', areaId: i.areaId, date: i.date, ...i.pax });
     if (!r?.q.available || !r.book) return { error: `${i.title}: ${r?.q.note ?? 'not available any more.'}` };
     const bad = checkTimes(r.q, i);
@@ -65,14 +75,18 @@ export async function liveBookingCreate(
     lines.push({ item: i, q: r.q, book: b, total: r2(b.adultSell * b.adults + b.childSell * b.children) });
   }
 
-  const dates = p.items.map((i) => i.date).sort();
+  const dates = p.items.flatMap((i) => (i.kind === 'transfer' && i.returnDate ? [i.date, i.returnDate] : [i.date])).sort();
   const g = p.guest;
   const guestName = `${g.firstName} ${g.lastName}`.trim();
   const created = await callBubble<{ quoteId?: string; fileNo?: string }>(env, 'ov_booking_create', {
     email: p.email, guest_name: guestName, mobile: g.mobile.replace(/\D/g, ''), country_code: COUNTRY_CODES[g.country.trim().toLowerCase()] ?? '',
     start_date: bubbleDate(dates[0]), end_date: bubbleDate(dates[dates.length - 1]),
-    adults: Math.max(...lines.map((l) => l.book.adults)), children: Math.max(...lines.map((l) => l.book.children)), infants: Math.max(...lines.map((l) => l.book.infants)),
+    adults: Math.max(...lines.map((l) => l.book.adults), ...rides.map((r) => r.item.pax.adults)),
+    children: Math.max(...lines.map((l) => l.book.children), ...rides.map((r) => r.item.pax.children)),
+    infants: Math.max(...lines.map((l) => l.book.infants), ...rides.map((r) => r.item.pax.infants ?? 0)),
     note: g.requests ?? '', source: p.source ?? 'olavoyage.ae', attribution: p.attribution ?? '',
+    // A transfer-only booking becomes a Transfer query (its own number series); anything else stays an Activity query.
+    service: lines.length ? undefined : 'Transfer',
   });
   if (!created?.quoteId || !created.fileNo) return { error: "We couldn't create your booking. Please try again." };
 
@@ -105,6 +119,39 @@ export async function liveBookingCreate(
       id: `${created.fileNo}-${n}`, kind: 'activity', title: i.title, image: i.image, date: i.date, time: i.time,
       summary: [i.optionName, i.transferName, [`${b.adults} adult${b.adults > 1 ? 's' : ''}`, b.children ? `${b.children} child${b.children > 1 ? 'ren' : ''}` : ''].filter(Boolean).join(', ')].filter(Boolean).join(' · '),
       status: 'confirmed', price: { amount: r2(r.sell ?? total), currency: 'AED' },
+    });
+  }
+
+  for (const { item: i, legs, total } of rides) {
+    const gi = g.items[i.key] ?? {};
+    const sells: number[] = [];
+    for (const l of legs) {
+      const note = [
+        l.back ? 'Return leg' : '',
+        l.time ? `Pickup time: ${l.time}` : '',
+        !l.back && i.returnDate && legs.length === 1 ? `Return: ${i.returnDate}${i.returnTime ? ` ${i.returnTime}` : ''}` : '',
+        gi.flight ? `Flight: ${gi.flight}` : '',
+        gi.pickup ? `Pickup: ${gi.pickup}` : '',
+        gi.dropoff ? `Drop-off: ${gi.dropoff}` : '',
+        `${i.bags ?? 0} bags${i.handBags ? `, ${i.handBags} hand bags` : ''}${i.childSeats ? `, ${i.childSeats} child seats` : ''}`,
+      ].filter(Boolean).join('\n');
+      const r = await callBubble<{ lineId?: string; sell?: number }>(env, 'ov_booking_add_transfer', {
+        quote: created.quoteId, transfer_rate: l.rateId, transfer_type: l.transferType,
+        date: l.time ? `${l.date}T${l.time}:00+05:30` : bubbleDate(l.date),
+        pickup_area: l.pickupArea, drop_area: l.dropArea, pickup_location: l.pickupLocation, vehicle: l.vehicleId, vehicle_count: l.vehicleId ? 1 : undefined,
+        adults: l.adults, children: l.children, infants: l.infants,
+        sell: l.sell, unit_sell: l.unitSell, adult_sell: l.adultSell, child_sell: l.childSell, note,
+      });
+      if (!r?.lineId) return { error: "We couldn't add every item to your booking. Please try again." };
+      sells.push(r.sell ?? l.sell);
+    }
+    n += 1;
+    const { adults, children } = i.pax;
+    items.push({
+      id: `${created.fileNo}-${n}`, kind: 'transfer', title: i.title, image: i.image, date: i.date, time: i.time,
+      summary: [i.fromName && i.toName ? `${i.fromName} → ${i.toName}` : '', i.returnDate ? `Return ${i.returnDate}` : '',
+        [`${adults} adult${adults > 1 ? 's' : ''}`, children ? `${children} child${children > 1 ? 'ren' : ''}` : ''].filter(Boolean).join(', ')].filter(Boolean).join(' · '),
+      status: 'confirmed', price: { amount: r2(sells.reduce((s, x) => s + x, 0) || total), currency: 'AED' },
     });
   }
 
