@@ -28,6 +28,12 @@ export interface Env {
   CHAT_DAILY_LIMIT?: string;
   /** Optional: where chat enquiries are emailed (default bookings@olavoyage.ae). */
   CHAT_ENQUIRY_EMAIL?: string;
+  /** WhatsApp login: the Ola Voyage WhatsApp Business number guests send their code to, e.g. +9714xxxxxxx. Variable. */
+  WA_LOGIN_NUMBER?: string;
+  /** WhatsApp login: Meta app secret, checks that webhook calls really come from Meta. Secret. */
+  WHATSAPP_APP_SECRET?: string;
+  /** WhatsApp login: any random text, typed again in Meta when saving the webhook. Secret. */
+  WHATSAPP_VERIFY_TOKEN?: string;
   /** Cloudflare D1 database for the admin panel (SEO, tracking, redirects). */
   ADMIN_DB?: D1Like;
   /** "1" forces the mock API even when Bubble settings exist. */

@@ -15,6 +15,7 @@ import * as mock from './mock';
 import { liveActivities, liveActivity, liveActivityQuote, liveCountryOf, liveDestinations, livePriceActivity } from './live-activities';
 import type { Session } from './session';
 import { clearSessionCookie, clearWhoCookie, createSessionCookie, readSession, whoCookie } from './session';
+import { clearWaCookie, waDone, waLoginOn, waStart, waState, waWebhook } from './wa-login';
 import { canSend, clearChallengeCookie, createChallenge, verifyChallenge } from './otp';
 import { bookingEmail, MailError, opsEmail, otpEmail, sendMail } from './mailer';
 import { getSettings } from './admin/store';
@@ -232,13 +233,37 @@ const PUBLIC: Record<string, Handler> = {
       }
     }
     const extra = env.ZEPTOMAIL_TOKEN ? [clearChallengeCookie()] : [];
-    if (!loginLive(env)) return loggedIn(env, mock.otpVerify(email, '123456', name)!, secure, extra);
-    // Bubble finds or creates the traveller as an Ola Voyage B2C customer (own ledger, billed by Ola Voyage).
-    const c = await callBubble<{ userId?: string; name?: string; email?: string; mobile?: string; country?: string; deleted?: boolean }>(env, 'ov_customer_login', { email, name });
-    if (!c?.userId) return error(502, "We couldn't log you in. Please try again.", 'login_failed');
-    if (c.deleted) return error(403, "This account can't be used. Please use a different email.", 'account_closed');
-    const user: User = { id: c.userId, name: c.name || name || email.split('@')[0], email: c.email || email, mobile: c.mobile || undefined, country: c.country || undefined, emailVerified: true };
-    return loggedIn(env, user, secure, extra);
+    return loginByEmail(env, email, name, secure, extra);
+  },
+
+  // ---------- WhatsApp login (guest sends the code to our WhatsApp number; see wa-login.ts) ----------
+
+  wa_start: async ({ env, params, request }) => {
+    if (!waLoginOn(env)) return error(503, 'WhatsApp login is not available right now. Please log in with your email.', 'wa_off');
+    const r = await waStart(env, str(params.mobile), secureOf(request));
+    if ('error' in r) return error(400, r.error ?? '', 'wa_bad_mobile');
+    return json({ link: r.link, code: r.code }, { headers: { 'set-cookie': r.cookie } });
+  },
+
+  wa_poll: async ({ env, request }) => {
+    if (!waLoginOn(env)) return error(503, 'WhatsApp login is not available right now.', 'wa_off');
+    const s = await waState(env, request);
+    if (s.state !== 'verified') return { state: s.state };
+    if (!s.email) return { state: 'need_email' };
+    await waDone(env, request);
+    return loginByEmail(env, s.email, s.name ?? '', secureOf(request), [clearWaCookie()], s.mobile);
+  },
+
+  /** First WhatsApp login: the guest confirms their email once with the normal email code, then the mobile is linked. */
+  wa_finish: async ({ env, params, request }) => {
+    const email = str(params.email).trim().toLowerCase();
+    const name = str(params.name).trim();
+    const s = await waState(env, request);
+    if (s.state !== 'verified') return error(400, 'Your WhatsApp check has expired. Please start again.', 'wa_expired');
+    const check = env.ZEPTOMAIL_TOKEN ? await verifyChallenge(env, request, email, str(params.code).trim()) : mock.otpVerify(email, str(params.code).trim(), name) ? 'ok' : 'wrong';
+    if (check !== 'ok') return error(check === 'wrong' ? 401 : 400, check === 'wrong' ? 'That code is not right. Please check and try again.' : 'Please ask for a new email code.', `otp_${check}`);
+    await waDone(env, request, { mobile: s.mobile, email, name });
+    return loginByEmail(env, email, name, secureOf(request), [clearChallengeCookie(), clearWaCookie()], s.mobile);
   },
 
   logout: async () => {
@@ -294,6 +319,19 @@ const PUBLIC: Record<string, Handler> = {
     return { ok: true };
   },
 };
+
+/** Finds or creates the traveller in ClickUrTrip by email (Ola Voyage B2C customer) and starts the session. */
+async function loginByEmail(env: Env, email: string, name: string, secure: boolean, extra: string[] = [], mobile?: string) {
+  if (!loginLive(env)) {
+    const u = mock.otpVerify(email, '123456', name)!;
+    return loggedIn(env, { ...u, mobile: mobile ? `+${mobile}` : u.mobile }, secure, extra);
+  }
+  const c = await callBubble<{ userId?: string; name?: string; email?: string; mobile?: string; country?: string; deleted?: boolean }>(env, 'ov_customer_login', { email, name });
+  if (!c?.userId) return error(502, "We couldn't log you in. Please try again.", 'login_failed');
+  if (c.deleted) return error(403, "This account can't be used. Please use a different email.", 'account_closed');
+  const user: User = { id: c.userId, name: c.name || name || email.split('@')[0], email: c.email || email, mobile: c.mobile || (mobile ? `+${mobile}` : undefined), country: c.country || undefined, emailVerified: true };
+  return loggedIn(env, user, secure, extra);
+}
 
 async function loggedIn(env: Env, user: User, secure: boolean, extra: string[] = []) {
   const profile = { name: user.name, email: user.email, mobile: user.mobile, city: user.country };
@@ -468,9 +506,11 @@ export async function handle(request: Request, env: Env): Promise<Response> {
       ok: true, version: API_VERSION, mode: useMock(env) ? 'mock' : 'bubble', clickurtrip: (env.BUBBLE_API_BASE ?? '').includes('version-test') ? 'test' : env.BUBBLE_API_BASE ? 'live' : 'none', bubbleEndpoints: [...BUBBLE_LIVE],
       settings: {
         BUBBLE_API_BASE: !!env.BUBBLE_API_BASE, BUBBLE_API_TOKEN: !!env.BUBBLE_API_TOKEN, SESSION_SECRET: !!env.SESSION_SECRET,
-        ADMIN_DB: !!env.ADMIN_DB, ZEPTOMAIL_TOKEN: !!env.ZEPTOMAIL_TOKEN, NOMOD_WEBHOOK_KEY: !!env.NOMOD_WEBHOOK_KEY, GOOGLE_MAPS_API_KEY: !!env.GOOGLE_MAPS_API_KEY, OPENAI_API_KEY: !!env.OPENAI_API_KEY, USE_MOCK: env.USE_MOCK === '1',
+        ADMIN_DB: !!env.ADMIN_DB, ZEPTOMAIL_TOKEN: !!env.ZEPTOMAIL_TOKEN, NOMOD_WEBHOOK_KEY: !!env.NOMOD_WEBHOOK_KEY, GOOGLE_MAPS_API_KEY: !!env.GOOGLE_MAPS_API_KEY, OPENAI_API_KEY: !!env.OPENAI_API_KEY, WHATSAPP_LOGIN: waLoginOn(env), USE_MOCK: env.USE_MOCK === '1',
       },
     });
+
+  if (name === 'whatsapp_webhook') return waWebhook(request, env);
 
   const handler = PUBLIC_CACHED[name] ?? PUBLIC[name] ?? PRIVATE[name];
   if (!handler) return error(404, `Unknown endpoint: ${name}`, 'unknown_endpoint');

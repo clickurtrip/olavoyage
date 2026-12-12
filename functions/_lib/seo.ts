@@ -6,6 +6,7 @@ import { AI_BOTS, type SettingsMap } from '../../shared/admin';
 import type { ActivityCard, ActivityDetail, Destination, PackageCard, PackageDetail, TransferRoute } from '../../shared/types';
 import type { Env } from './env';
 import { seoData } from './router';
+import { waLoginOn } from './wa-login';
 import { countRedirectHit, log404, publicConfig, type PublicConfig } from './admin/store';
 
 const SITE = 'https://olavoyage.ae';
@@ -374,7 +375,7 @@ export async function withSeo(request: Request, env: Env, page: Response): Promi
     v.pinterest ? `<meta name="p:domain_verify" content="${esc(v.pinterest)}">` : '',
     v.facebook ? `<meta name="facebook-domain-verification" content="${esc(v.facebook)}">` : '',
     v.yandex ? `<meta name="yandex-verification" content="${esc(v.yandex)}">` : '',
-    `<script>window.__OV=${JSON.stringify({ track: trackingConfig(cfg), heroAlt: alt, company: { name: g.org.name, legalName: g.org.legalName, address: g.org.address, trn: g.org.trn, email: g.org.email, bookingsEmail: g.org.bookingsEmail } }).replace(/</g, '\\u003c')}</script>`,
+    `<script>window.__OV=${JSON.stringify({ track: trackingConfig(cfg), heroAlt: alt, waLogin: waLoginOn(env), company: { name: g.org.name, legalName: g.org.legalName, address: g.org.address, trn: g.org.trn, email: g.org.email, bookingsEmail: g.org.bookingsEmail } }).replace(/</g, '\\u003c')}</script>`,
     ...(seo.jsonld ?? []).map(ldJson),
   ].join('');
 
