@@ -205,6 +205,7 @@ Asks Nomod for the checkout status. If paid (first time only): file paid, Query 
   - **In:** `quote`, `transfer_rate`, `transfer_type` (`Private Transfer` / `Sharing Transfer`), `date` (pickup date and time, India clock), `pickup_area`, `drop_area`, `pickup_location`?, `vehicle`?, `vehicle_count`?, `adults`, `children`?, `infants`?, `sell` (what the guest pays for this leg), `unit_sell`? (private), `adult_sell`?/`child_sell`? (shared), `note`?.
   - **Cost** comes from the rate's Purchase prices: per car × cars for private, per adult/child for shared. **Selling** is the website price.
   - It also adds the line and the Transfer service to the quote, updates the quote totals and runs Per-Pax-Breakup.
+  - Cancellation: **Refundable**, with "Cancel by date" 24 hours before pickup (matches the website).
   - **Out:** `{ lineId, cost, sell }`.
 - **Return trips:** a return priced from one RT rate is one line. A return made of two one-way rates is two lines (the second is marked "Return leg").
 - **After payment:** `Online-Booking-Confirm` has a new step, "Confirm website transfer lines". For each transfer line that has no activity, it runs ClickUrTrip's own **Confirm-Transfers-from-Quote**, which creates the Transfer Booking, Individual and Service Booking, the supplier purchase and the invoice.
