@@ -311,7 +311,14 @@ export type PackageQuote = {
   lines: PriceLine[];
   total: number;
   wasTotal?: number;
+  /** Live packages: transfers, tours and extras the guest can remove (included) or add (optional). */
+  options?: PackageOption[];
+  /** Some part has no live rate: the guest sends a request and our team confirms the price. */
+  onRequest?: boolean;
+  missing?: string[];
 };
+
+export type PackageOption = { id: string; kind: 'transfer' | 'activity' | 'extra'; title: string; optional: boolean; chosen: boolean };
 
 // ---------- Cart, checkout, bookings ----------
 

@@ -43,9 +43,9 @@ export const api = {
   transferSearch: (s: TransferSearch) => call<TransferResult>('transfer_search', s),
   packages: (country?: string) => call<PackageCard[]>('packages', { country }, 'GET'),
   package: (slug: string) => call<PackageDetail>('package', { slug }, 'GET'),
-  packageQuote: (p: { packageId: string; date: string; rooms: number; adults: number; childrenWithBed: number; childrenNoBed: number; infants: number }) =>
+  packageQuote: (p: { packageId: string; date: string; rooms: number; adults: number; childrenWithBed: number; childrenNoBed: number; infants: number; removed?: string[]; added?: string[] }) =>
     call<PackageQuote>('package_quote', p),
-  packageRequest: (p: { packageId: string; date: string; rooms: number; adults: number; childrenWithBed: number; childrenNoBed: number; infants: number; mobile: string; note: string }) =>
+  packageRequest: (p: { packageId: string; date: string; rooms: number; adults: number; childrenWithBed: number; childrenNoBed: number; infants: number; mobile: string; note: string; removed?: string[]; added?: string[] }) =>
     call<{ ref: string }>('package_request', { ...p, attribution: getAttribution() }),
   rates: () => call<Rates>('rates'),
   pickupLocations: () => call<PickupLocations>('pickup_locations'),

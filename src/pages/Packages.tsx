@@ -76,6 +76,24 @@ function PackageRequest({ p }: { p: PackageDetail }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [ref, setRef] = useState('');
+  const [removed, setRemoved] = useState<string[]>([]);
+  const [added, setAdded] = useState<string[]>([]);
+  const [quote, setQuote] = useState<PackageQuote | null>(null);
+  const [pricing, setPricing] = useState(false);
+  const key = useDebounced(JSON.stringify({ date, rooms, removed, added }), 300);
+  useEffect(() => {
+    let alive = true;
+    setPricing(true);
+    api.packageQuote({ packageId: p.id, date, ...rooms, removed, added })
+      .then((q) => alive && setQuote(q), (e) => alive && setQuote({ packageId: p.id, date, available: false, currency: 'AED', lines: [], total: 0, note: e instanceof Error ? e.message : undefined, options: quote?.options }))
+      .finally(() => alive && setPricing(false));
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  const toggle = (o: { id: string; optional: boolean }) => {
+    const [list, set] = o.optional ? [added, setAdded] : [removed, setRemoved];
+    set(list.includes(o.id) ? list.filter((x) => x !== o.id) : [...list, o.id]);
+  };
   useEffect(() => {
     api.me().then((u) => { setUser(u); setMobile((m) => m || u.mobile || ''); }, () => setUser(null));
   }, []);
@@ -85,9 +103,9 @@ function PackageRequest({ p }: { p: PackageDetail }) {
     if (!/^\+?[0-9 ]{8,16}$/.test(mobile.trim())) return setErr('Please enter a mobile number with country code, e.g. +971 50 123 4567.');
     setBusy(true);
     try {
-      const r = await api.packageRequest({ packageId: p.id, date, ...rooms, mobile: mobile.trim(), note: note.trim() });
+      const r = await api.packageRequest({ packageId: p.id, date, ...rooms, removed, added, mobile: mobile.trim(), note: note.trim() });
       setRef(r.ref);
-      track('generate_lead', { item_name: p.title, item_category: 'package', value: p.fromPrice.amount, currency: p.fromPrice.currency });
+      track('generate_lead', { item_name: p.title, item_category: 'package', value: quote?.available ? quote.total : p.fromPrice.amount, currency: 'AED' });
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
     } finally {
@@ -97,8 +115,12 @@ function PackageRequest({ p }: { p: PackageDetail }) {
   return (
     <aside className="flex flex-col gap-3 rounded-[20px] border border-line bg-white p-5 shadow-card lg:sticky lg:top-[132px]">
       <div className="text-right">
-        <small className="text-[13px] text-muted">from, per person</small>
-        <Price value={p.fromPrice} className="block font-display text-[26px] font-extrabold" />
+        {p.fromPrice.amount > 0 ? (
+          <>
+            <small className="text-[13px] text-muted">from, per person sharing</small>
+            <Price value={p.fromPrice} className="block font-display text-[26px] font-extrabold" />
+          </>
+        ) : <b className="font-display text-xl font-extrabold">Price on request</b>}
       </div>
       {ref ? (
         <div className="flex flex-col gap-2 rounded-xl bg-lime-soft p-4 text-sm">
@@ -111,6 +133,25 @@ function PackageRequest({ p }: { p: PackageDetail }) {
         <>
           <div className="rounded-xl border border-line"><DateField label="Start date" value={date} onChange={setDate} min={addDaysIso(7)} /></div>
           <RoomsFields rooms={rooms} setRooms={setRooms} />
+          {!!quote?.options?.length && (
+            <div className="flex flex-col gap-2 rounded-xl border border-line p-3">
+              <b className="text-sm">Included and optional extras</b>
+              {quote.options.map((o) => (
+                <label key={o.id} className="flex cursor-pointer items-start gap-2.5 text-sm">
+                  <input type="checkbox" checked={o.chosen} onChange={() => toggle(o)} className="mt-0.5 size-4 accent-[var(--color-lime-d,#5a7d00)]" />
+                  <span className={cn(!o.chosen && 'text-muted line-through decoration-1')}>{o.title}{o.optional && <span className="ml-1.5 text-xs font-semibold text-lime-d">Add-on</span>}</span>
+                </label>
+              ))}
+            </div>
+          )}
+          {date && quote?.available && (
+            <div className={cn('flex flex-col gap-1.5 border-t border-dashed border-line pt-3 text-sm tabular-nums', pricing && 'opacity-60')}>
+              {quote.lines.map((l) => <div key={l.label} className="flex justify-between gap-3"><span className="text-muted">{l.label}</span><Price value={{ amount: l.amount, currency: quote.currency }} className="font-semibold" /></div>)}
+              <div className="flex justify-between font-display text-lg font-extrabold"><span>Total</span><Price value={{ amount: quote.total, currency: quote.currency }} /></div>
+              <small className="text-xs text-muted">For your dates and guests. Taxes included.</small>
+            </div>
+          )}
+          {date && quote && !quote.available && !pricing && quote.note && <p className="rounded-xl bg-soft px-3 py-2 text-sm text-ink2">{quote.note}</p>}
           {user && (
             <>
               <div className="rounded-xl border border-line px-3 py-2"><Field label="Mobile with WhatsApp"><input type="tel" autoComplete="tel" value={mobile} onChange={(e) => setMobile(e.target.value)} placeholder="+971 50 123 4567" className={inputClass} /></Field></div>
@@ -119,7 +160,7 @@ function PackageRequest({ p }: { p: PackageDetail }) {
           )}
           {err && <p className="rounded-xl bg-warn-soft px-3 py-2 text-sm text-warn">{err}</p>}
           <Btn block disabled={busy} onClick={() => (user ? void send() : setLogin(true))}>{user ? 'Send booking request' : 'Request to book'}</Btn>
-          <p className="text-center text-[13px] text-muted">No payment now. We confirm the final price first.</p>
+          <p className="text-center text-[13px] text-muted">No payment now. We re-check availability and send you a secure payment link.</p>
         </>
       )}
       <button type="button" onClick={() => { track('generate_lead', { item_name: p.title, item_category: 'package' }); openChat(`Hi, I'd like to customise "${p.title}".`); }} className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border-[1.5px] border-line font-bold"><MessageCircle className="size-[18px]" />Customise this trip</button>

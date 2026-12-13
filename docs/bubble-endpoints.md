@@ -216,9 +216,13 @@ Packages are **request to book**: the site shows the "from" price, the guest sen
 
 - **`ov_package_data`** (new, POST, no params): every Tour Package with **Status = Published** and **OV Online = yes**.
   Returns `{packages:[{id, slug, title, cover, gallery[], cc, nights, days, minPax, baseAdults, from, cur, validFrom, validTill, tags[], cities[], itinerary[{day,title,text}], inc[], exc[], lines[{svc, opt, city, nights, hotel, stars, meal}]}]}`.
-  The site hides packages whose Starting Rate is 0 or whose Rate Valid Till has passed. Cached like the other data (purge with `cache_purge`).
+  Also returns `web:{itin, inc, exc, gallery[]}` from the builder's website section (used instead of the older fields when filled). Lines are found by searching Package Service Line by package, sorted by sort order.
+  The site hides packages whose Rate Valid Till has passed. A package with no price it can work out shows "Price on request". Cached like the other data (purge with `cache_purge`).
 - **`ov_booking_create`**: new optional param **`status`** (Query Status, display name such as `No Quote`; default stays Awaiting Payment).
   A package request sends `service: "Package"`, `status: "No Quote"`, so it gets a `PQ-` number and shows as a new package query to price.
+
+- **`ov_package_rates`** (new, POST, param `pkg` = package id, text): the package's lines with everything needed to price them live: hotel, area, meal, room type, occupancy `[adults, extra beds, child with bed, child no bed, total]`, the room type's rates (`room, eb, cwb, cnb, from, till, tax, taxInc, tt, ttInc, minN, maxN, meal, on, del, cur, bo` blackouts), activity + option, transfer type and transfer rate, plus `markup:{hotel, transfer, activity}` from the markup record **"OlaVoyage.ae packages"**.
+  The Worker (`functions/_lib/package-pricing.ts`) prices a guest's chosen date, rooms and add/remove choices from this. If any part has no usable rate, the quote is "on request" and the guest sends a request instead. Only published packages are visible to the API.
 
 What staff do: build the package in the package builder, set Status = Published, tick **OV Online**, fill Starting Rate, Rate Valid Till, cover image, itinerary and inclusions.
 When a request arrives (email to bookings@olavoyage.ae plus the PQ query), price it, then send the guest the Nomod payment link.

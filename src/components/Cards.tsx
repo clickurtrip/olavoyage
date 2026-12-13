@@ -78,8 +78,12 @@ export function PackageCard({ p }: { p: P }) {
         </div>
         <div className="mt-auto flex items-end justify-between gap-2.5 border-t border-dashed border-line pt-3">
           <div>
-            <small className="block text-xs text-muted">From, per person</small>
-            <Price value={p.fromPrice} className="font-display text-xl font-extrabold" />
+            {p.fromPrice.amount > 0 ? (
+              <>
+                <small className="block text-xs text-muted">From, per person</small>
+                <Price value={p.fromPrice} className="font-display text-xl font-extrabold" />
+              </>
+            ) : <b className="font-display text-lg font-extrabold">Price on request</b>}
           </div>
           <span className="inline-flex h-9 items-center rounded-[10px] bg-char px-3.5 text-[13.5px] font-bold text-white">View details</span>
         </div>

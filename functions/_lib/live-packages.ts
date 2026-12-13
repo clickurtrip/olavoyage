@@ -7,13 +7,30 @@ import { callBubble } from './bubble';
 import { cached } from './cache';
 import type { Env } from './env';
 import { esc, longDate, money, sendMail, shell } from './mailer';
+import { packageFromPrice, packageQuote } from './package-pricing';
 
 type RawLine = { svc: string; opt: string; city: string; nights: number; hotel: string; stars: string; meal: string };
 type RawPackage = {
   id: string; slug: string; title: string; cover: string; gallery: string[]; cc: string; nights: number; days: number;
   minPax: number; baseAdults: number; from: number; cur: string; validFrom: string; validTill: string;
   tags: string[]; cities: string[]; itinerary: { day: number; title: string; text: string }[]; inc: string[]; exc: string[]; lines: RawLine[];
+  /** Filled in by staff in the builder's "Website OlaVoyage" section. */
+  web?: { itin: string; inc: string; exc: string; gallery: string[] };
 };
+
+/** Staff write the itinerary as "Day 1: Title" then the details, with a blank line between days. */
+export function parseItinerary(text: string) {
+  const out: { day: number; title: string; text: string; tags: string[] }[] = [];
+  for (const block of String(text ?? '').replace(/\r/g, '').split(/\n\s*\n/)) {
+    const [head, ...rest] = block.trim().split('\n');
+    if (!head) continue;
+    const m = /^\s*day\s*(\d+)\s*[:.\-–]?\s*(.*)$/i.exec(head);
+    if (m) out.push({ day: Number(m[1]), title: m[2].trim() || `Day ${m[1]}`, text: rest.join('\n').trim(), tags: [] });
+    else if (out.length) out[out.length - 1].text = [out[out.length - 1].text, block.trim()].filter(Boolean).join('\n\n');
+    else out.push({ day: 1, title: head.trim(), text: rest.join('\n').trim(), tags: [] });
+  }
+  return out;
+}
 
 const url = (v?: string) => {
   const s = String(v ?? '').trim();
@@ -39,16 +56,18 @@ function toDetail(r: RawPackage): PackageDetail {
     svcs.has('activity') || svcs.has('sightseeing') ? 'Sightseeing' : '',
     hotels.some((h) => /breakfast|board|meal/i.test(h.meals)) ? 'Meals' : '',
   ].filter(Boolean);
-  const image = url(r.cover) || url(r.gallery[0]) || (cc(r.cc) === 'KE' ? '/images/demo/city-masai-mara.jpg' : '/images/demo/city-dubai.jpg');
+  const web = r.web ?? { itin: '', inc: '', exc: '', gallery: [] };
+  const photos = [...(web.gallery ?? []), ...r.gallery];
+  const image = url(r.cover) || url(photos[0]) || (cc(r.cc) === 'KE' ? '/images/demo/city-masai-mara.jpg' : '/images/demo/city-dubai.jpg');
   return {
     id: r.id, slug: slugOf(r.slug || r.title), title: r.title.trim(), image, country: cc(r.cc), nights: r.nights, days: r.days || r.nights + 1,
     cities, includes, fromPrice: { amount: r.from, currency: r.cur || 'AED' }, badge: r.tags[0],
-    gallery: [image, ...r.gallery.map(url)].filter((v, i, a) => v && a.indexOf(v) === i),
+    gallery: [image, ...photos.map(url)].filter((v, i, a) => v && a.indexOf(v) === i),
     overview: '', highlights: [],
-    itinerary: r.itinerary.sort((a, b) => a.day - b.day).map((d) => ({ day: d.day, title: d.title, text: d.text, tags: [] })),
-    hotels, inclusions: lines(r.inc), exclusions: lines(r.exc),
+    itinerary: web.itin?.trim() ? parseItinerary(web.itin) : r.itinerary.sort((a, b) => a.day - b.day).map((d) => ({ day: d.day, title: d.title, text: d.text, tags: [] })),
+    hotels, inclusions: lines(web.inc?.trim() ? [web.inc] : r.inc), exclusions: lines(web.exc?.trim() ? [web.exc] : r.exc),
     policies: [
-      'Send a request: our team checks hotels and confirms the final price, usually within a few hours.',
+      'Prices are live from our hotel and tour rates for your dates. Our team re-checks availability before confirming.',
       'You pay only after you accept the confirmed price, by a secure payment link.',
       'Cancellation terms depend on the hotels and are shared with your confirmed price.',
     ],
@@ -63,9 +82,16 @@ export const packageData = (env: Env): Promise<PackageDetail[] | null> =>
     try {
       const r = await callBubble<{ packages?: RawPackage[] }>(env, 'ov_package_data', {});
       const today = new Date().toISOString().slice(0, 10);
-      const list = (r?.packages ?? [])
-        .filter((p) => p?.id && p.title && p.from > 0 && (!p.validTill || p.validTill.slice(0, 10) >= today))
-        .map(toDetail);
+      const raw = (r?.packages ?? []).filter((p) => p?.id && p.title && (!p.validTill || p.validTill.slice(0, 10) >= today));
+      const list: PackageDetail[] = [];
+      for (const p of raw) {
+        // Our own live "from" price (2 adults sharing). ClickUrTrip's stored Starting Rate is only a fallback.
+        const live = await packageFromPrice(env, p.id).catch(() => 0);
+        const d = toDetail(p);
+        if (live) d.fromPrice = { amount: live, currency: 'AED' };
+        else if (!(p.from > 0)) d.fromPrice = { amount: 0, currency: 'AED' };
+        list.push(d);
+      }
       return list.length ? list : null;
     } catch {
       return null;
@@ -79,7 +105,7 @@ export const toCard = ({ id, slug, title, image, country, nights, days, cities, 
 
 export type PackageRequest = {
   packageId: string; date: string; rooms: number; adults: number; childrenWithBed: number; childrenNoBed: number; infants: number;
-  mobile: string; note: string; source?: string; attribution?: string;
+  mobile: string; note: string; source?: string; attribution?: string; removed?: string[]; added?: string[];
 };
 
 const addDays = (iso: string, n: number) => {
@@ -98,9 +124,14 @@ export async function packageRequest(env: Env, list: PackageDetail[], r: Package
     r.infants ? `${r.infants} infant${r.infants > 1 ? 's' : ''}` : '',
   ].filter(Boolean).join(', ');
   const end = addDays(r.date, p.nights);
+  const q = await packageQuote(env, r).catch(() => null);
+  const removed = (q?.options ?? []).filter((o) => !o.optional && !o.chosen).map((o) => o.title);
+  const added = (q?.options ?? []).filter((o) => o.optional && o.chosen).map((o) => o.title);
+  const priced = q?.available ? `Live website price: ${money(q.total, q.currency)} total (${q.lines.map((l) => `${l.label} ${money(l.amount, q.currency)}`).join('; ')})` : `Price on request${q?.missing?.length ? `: ${q.missing.join(' / ')}` : ''}`;
   const note = [
     `Package request: ${p.title} (${p.nights}N/${p.days}D)`, `Start ${r.date}, end ${end}`, guests,
-    `Website "from" price: ${money(p.fromPrice.amount, p.fromPrice.currency)} per person`, r.note ? `Guest note: ${r.note}` : '',
+    priced, removed.length ? `Removed: ${removed.join(', ')}` : '', added.length ? `Added: ${added.join(', ')}` : '',
+    r.note ? `Guest note: ${r.note}` : '',
   ].filter(Boolean).join('\n');
   const created = await callBubble<{ quoteId?: string; fileNo?: string }>(env, 'ov_booking_create', {
     email: who.email, guest_name: who.name || who.email, mobile: r.mobile.replace(/\D/g, ''),
@@ -111,7 +142,7 @@ export async function packageRequest(env: Env, list: PackageDetail[], r: Package
   if (!created?.fileNo) return { error: "We couldn't send your request. Please try again, or chat with us." };
 
   const body = (hi: string) => shell(`<tr><td style="font-size:16px;line-height:1.6;padding-bottom:12px">${hi}</td></tr>
-<tr><td style="font-size:15px;line-height:1.7;padding-bottom:16px"><b>${esc(p.title)}</b><br>${esc(longDate(r.date))} – ${esc(longDate(end))}<br>${esc(guests)}${r.note ? `<br>Note: ${esc(r.note)}` : ''}<br>Reference: <b>${esc(created.fileNo!)}</b></td></tr>`);
+<tr><td style="font-size:15px;line-height:1.7;padding-bottom:16px"><b>${esc(p.title)}</b><br>${esc(longDate(r.date))} – ${esc(longDate(end))}<br>${esc(guests)}${r.note ? `<br>Note: ${esc(r.note)}` : ''}${q?.available ? `<br>Price shown: <b>${esc(money(q.total, q.currency))}</b>` : ''}${removed.length ? `<br>Without: ${esc(removed.join(', '))}` : ''}${added.length ? `<br>Added: ${esc(added.join(', '))}` : ''}<br>Reference: <b>${esc(created.fileNo!)}</b></td></tr>`);
   await sendMail(env, { email: who.email, name: who.name }, `We got your request: ${p.title}`,
     body(`Hi ${esc(who.name || '')},<br>Thank you! Our team is checking hotels for your dates and will email you the confirmed price, usually within a few hours. You pay only after you accept it, by a secure payment link.`),
   ).catch((e) => console.error('package request mail', e));

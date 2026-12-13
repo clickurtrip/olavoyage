@@ -22,6 +22,7 @@ import { getSettings } from './admin/store';
 import { saveLead } from './admin/store';
 import { chat } from './chat';
 import { packageData, packageRequest, toCard } from './live-packages';
+import { packageQuote } from './package-pricing';
 import { liveTransferPlaces, liveTransferRoutes, liveTransferSearch, livePriceTransfer, transferData } from './live-transfers';
 import { checkPickups, livePickupLocations, placeResolve, placeSearch } from './pickup';
 import { isBookingRef, liveBookingCreate, liveBookingDetail, liveBookingsList, livePaymentLink, livePaymentVerify } from './live-booking';
@@ -195,7 +196,10 @@ const PUBLIC: Record<string, Handler> = {
       packageId: str(params.packageId), date: str(params.date), rooms: num(params.rooms, 1), adults: num(params.adults, 2),
       childrenWithBed: num(params.childrenWithBed), childrenNoBed: num(params.childrenNoBed), infants: num(params.infants),
     };
-    const q = m ? mock.packageQuote(p) : await callBubble(env, 'ov_package_quote', p);
+    const ids = (v: unknown) => (Array.isArray(v) ? v.map(String).filter((x) => /^[0-9x]+$/.test(x)).slice(0, 40) : []);
+    if (p.date && (!/^\d{4}-\d{2}-\d{2}$/.test(p.date) || p.date <= new Date().toISOString().slice(0, 10))) return error(400, 'Please pick a date from tomorrow.', 'bad_date');
+    if (p.rooms < 1 || p.rooms > 6 || p.adults < 1 || p.adults + p.childrenWithBed + p.childrenNoBed > 30) return error(400, 'Please check rooms and guests.', 'bad_guests');
+    const q = m ? mock.packageQuote(p) : await packageQuote(env, { ...p, removed: ids(params.removed), added: ids(params.added) });
     return q ?? error(404, "We couldn't find that package.", 'not_found');
   },
 
@@ -399,6 +403,8 @@ const PRIVATE: Record<string, Handler> = {
       packageId: str(params.packageId), date: str(params.date), rooms: num(params.rooms, 1), adults: num(params.adults, 2),
       childrenWithBed: num(params.childrenWithBed), childrenNoBed: num(params.childrenNoBed), infants: num(params.infants),
       mobile: str(params.mobile).trim(), note: str(params.note).trim().slice(0, 1000), ...attributionForBubble(params.attribution),
+      removed: Array.isArray(params.removed) ? params.removed.map(String).slice(0, 40) : [],
+      added: Array.isArray(params.added) ? params.added.map(String).slice(0, 40) : [],
     };
     if (!email) return error(401, 'Please log in to continue.', 'login_required');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date) || r.date <= new Date().toISOString().slice(0, 10)) return error(400, 'Please pick a start date.', 'bad_date');
