@@ -19,7 +19,9 @@ type Data = { rates: RawRate[]; areas: Record<string, Place> };
 
 const CUR = 'AED';
 const IMG = '/images/demo';
-const SVC: Record<string, string> = { airport: 'APT', local: 'LOT', intercity: 'ICT' };
+// ClickUrTrip's service types: short codes (APT/LOT/ICT) or names ("Airport Transfers", "Intercity Transfers", "Attraction").
+const SVC: Record<string, RegExp> = { airport: /\bAPT\b|airport/i, local: /\bLOT\b|local|attraction|city/i, intercity: /\bICT\b|intercity|inter-city/i };
+const svcIs = (r: RawRate, mode: string) => (SVC[mode] ?? SVC.airport).test(String(r.svc ?? ''));
 
 const AIRPORT = /airport|terminal|\b(dxb|dwc|auh|shj|rkt)\b/i;
 function airportCode(name: string): string | undefined {
@@ -124,10 +126,10 @@ export async function liveTransferSearch(env: Env, d: Data, s: Search): Promise<
   const adults = s.adults ?? pax;
   const children = s.children ?? 0;
   const luggage = (Number(s.bags) || 0) + Math.ceil((Number(s.handBags) || 0) / 2);
-  const svc = SVC[s.mode] ?? 'APT';
+  const mode = s.mode;
 
   const fits = (r: RawRate, a: Place, b: Place, on: string) =>
-    String(r.svc ?? '').toUpperCase().includes(svc) && r.from.includes(a.id) && r.to.includes(b.id) && validOn(r, on);
+    svcIs(r, mode) && r.from.includes(a.id) && r.to.includes(b.id) && validOn(r, on);
   const key = (r: RawRate) => (isShared(r) ? 'shared' : r.vehicles.map((v) => v.id).sort().join('+') || r.id);
   const pool = d.rates.filter((r) => isPrivate(r) || isShared(r));
   // Rates for the way there, falling back to rates set up the other way round.
@@ -267,7 +269,7 @@ export function liveTransferRoutes(d: Data, limit = 60): TransferRoute[] {
   const today = new Date().toISOString().slice(0, 10);
   const best = new Map<string, TransferRoute>();
   for (const r of d.rates) {
-    if (!isPrivate(r) || isReturn(r) || !String(r.svc).toUpperCase().includes('APT') || !validOn(r, today) || !(r.unit > 0)) continue;
+    if (!isPrivate(r) || isReturn(r) || !svcIs(r, 'airport') || !validOn(r, today) || !(r.unit > 0)) continue;
     for (const f of r.from) {
       const a = d.areas[f];
       if (!a || a.type !== 'airport') continue;
