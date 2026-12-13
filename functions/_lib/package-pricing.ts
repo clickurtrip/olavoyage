@@ -149,6 +149,7 @@ export async function packageQuote(env: Env, p: PackagePriceIn): Promise<Package
   for (const l of raw.lines) if (kindOf(l.svc) === 'hotel' && l.area && !firstArea[l.city]) firstArea[l.city] = l.area;
   const anyArea = Object.values(firstArea)[0] ?? '';
   let hotelTotal = 0;
+  let cost = 0;
   for (const l of raw.lines) {
     const k = kindOf(l.svc);
     if (k === 'hotel') {
@@ -157,7 +158,10 @@ export async function packageQuote(env: Env, p: PackagePriceIn): Promise<Package
       if (yes(l.opt)) continue;
       const r = priceHotel(l, start, p);
       if ('missing' in r) missing.push(r.missing);
-      else hotelTotal += r.amount * (1 + pos(mk.hotel));
+      else {
+        hotelTotal += r.amount * (1 + pos(mk.hotel));
+        cost += r.amount;
+      }
       continue;
     }
     const chosen = options.find((o) => o.id === l.id)?.chosen;
@@ -166,13 +170,17 @@ export async function packageQuote(env: Env, p: PackagePriceIn): Promise<Package
       : k === 'activity' ? await priceActivity(env, l, addDays(p.date, Math.min(1, offset || 1)), p, firstArea[l.city] || anyArea)
       : { missing: 'Extra service on request.' };
     if ('missing' in r) missing.push(`${titles[l.id]}: ${r.missing}`);
-    else lines.push({ label: titles[l.id], amount: r2(r.amount * (1 + pos(k === 'transfer' ? mk.transfer : mk.activity))) });
+    else {
+      lines.push({ label: titles[l.id], amount: r2(r.amount * (1 + pos(k === 'transfer' ? mk.transfer : mk.activity))) });
+      cost += r.amount;
+    }
   }
   if (hotelTotal) lines.unshift({ label: `Hotels · ${offset} night${offset > 1 ? 's' : ''}`, amount: r2(hotelTotal) });
   const total = r2(lines.reduce((s, x) => s + x.amount, 0));
   if (missing.length || !total)
     return { ...base, onRequest: true, note: "Some parts need a live check. Send a request and we'll confirm the price, usually within a few hours.", missing };
-  return { ...base, available: true, lines, total };
+  // cost = before the package markup (activities are already at their website price). Kept off the browser.
+  return { ...base, available: true, lines, total, cost: r2(cost) } as PackageQuote;
 }
 
 /** Cheapest price per person for 2 adults in 1 room over the next weeks (shown as "from"). */

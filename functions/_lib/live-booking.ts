@@ -6,9 +6,10 @@
 //                       (confirmed file, receipt in the "Nomod" ledger, invoice, tickets). Called from the return page
 //                       and from Nomod's webhook; a database lock makes sure only one call confirms.
 // The site keeps its own copy of each booking (D1) for "My bookings" and the guest's emails.
-import type { ActivityQuote, Booking, BookingItem, CartItem, GuestDetails } from '../../shared/types';
+import type { ActivityQuote, Booking, BookingItem, CartItem, GuestDetails, PackageQuote } from '../../shared/types';
 import { BubbleError, callBubble } from './bubble';
 import type { D1Like, Env } from './env';
+import { packageQuote } from './package-pricing';
 import { checkTimes, quoteWithBook, serviceTimes, type BookLine } from './live-activities';
 import { transferData, transferLegs, type TransferLeg } from './live-transfers';
 
@@ -52,8 +53,11 @@ export async function liveBookingCreate(
   p: { uid: string; email: string; items: CartItem[]; guest: GuestDetails; coupon?: string; source?: string; attribution?: string },
 ): Promise<Booking | { error: string }> {
   if (p.coupon) return { error: 'Promo codes are not available for online payment yet. Please remove the code to continue.' };
-  if (p.items.some((i) => i.kind === 'package'))
-    return { error: 'Holiday packages can be booked online soon. For now please chat with us or email info@olavoyage.ae.' };
+  const pk = p.items.filter((i) => i.kind === 'package');
+  if (pk.length) {
+    if (p.items.length > 1) return { error: 'Please book a holiday package on its own: remove the other items from your cart, or book them separately.' };
+    return packageBookingCreate(env, { ...p, item: pk[0] });
+  }
 
   // Price every line again on the server (never trust the browser) and collect what ClickUrTrip needs.
   const lines: { item: CartItem; q: ActivityQuote; book: BookLine; total: number }[] = [];
@@ -165,6 +169,53 @@ export async function liveBookingCreate(
   return booking;
 }
 
+/** A holiday package: one Package query (PQ-) in ClickUrTrip with the total to pay. Staff book the hotels and services after payment. */
+async function packageBookingCreate(
+  env: Env,
+  p: { uid: string; email: string; item: CartItem; guest: GuestDetails; source?: string; attribution?: string },
+): Promise<Booking | { error: string }> {
+  const i = p.item;
+  const rooms = i.rooms ?? { rooms: 1, adults: i.pax.adults, childrenWithBed: i.pax.children, childrenNoBed: 0, infants: i.pax.infants ?? 0 };
+  const q = (await packageQuote(env, { packageId: i.refId, date: i.date, ...rooms, removed: i.removed, added: i.added })) as (PackageQuote & { cost?: number }) | null;
+  if (!q?.available || !q.total) return { error: `${i.title}: ${q?.note ?? 'needs a price check. Please send a request from the package page.'}` };
+  const nights = Number(/(\d+)\s*night/i.exec(q.lines[0]?.label ?? '')?.[1]) || Number(/(\d+)/.exec(i.optionName ?? '')?.[1]) || 0;
+  const end = new Date(Date.parse(`${i.date}T00:00:00Z`) + nights * 86400_000).toISOString().slice(0, 10);
+  const g = p.guest;
+  const guestName = `${g.firstName} ${g.lastName}`.trim();
+  const children = rooms.childrenWithBed + rooms.childrenNoBed;
+  const created = await callBubble<{ quoteId?: string; fileNo?: string }>(env, 'ov_booking_create', {
+    email: p.email, guest_name: guestName, mobile: g.mobile.replace(/\D/g, ''), country_code: COUNTRY_CODES[g.country.trim().toLowerCase()] ?? '',
+    start_date: bubbleDate(i.date), end_date: bubbleDate(end), adults: rooms.adults, children, infants: rooms.infants,
+    note: g.requests ?? '', source: p.source ?? 'olavoyage.ae', attribution: p.attribution ?? '', service: 'Package',
+  });
+  if (!created?.quoteId || !created.fileNo) return { error: "We couldn't create your booking. Please try again." };
+  const opts = q.options ?? [];
+  const note = [
+    `Website package booking (pay online): ${i.title}`,
+    `Start ${i.date}, ${rooms.rooms} room(s), ${rooms.adults} adult(s)${rooms.childrenWithBed ? `, ${rooms.childrenWithBed} child with bed` : ''}${rooms.childrenNoBed ? `, ${rooms.childrenNoBed} child no bed` : ''}${rooms.infants ? `, ${rooms.infants} infant(s)` : ''}`,
+    ...q.lines.map((l) => `${l.label}: AED ${l.amount.toFixed(2)}`),
+    `Total paid online: AED ${q.total.toFixed(2)}`,
+    opts.some((o) => !o.optional && !o.chosen) ? `Removed: ${opts.filter((o) => !o.optional && !o.chosen).map((o) => o.title).join(', ')}` : '',
+    opts.some((o) => o.optional && o.chosen) ? `Added: ${opts.filter((o) => o.optional && o.chosen).map((o) => o.title).join(', ')}` : '',
+    'Book the hotels and services from the package after payment.',
+  ].filter(Boolean).join('\n');
+  const set = await callBubble<{ total?: number }>(env, 'ov_booking_set_package', { quote: created.quoteId, package: i.refId, total: q.total, cost: q.cost, note });
+  if (!set || Math.abs(Number(set.total) - q.total) > 0.01) return { error: "We couldn't create your booking. Please try again." };
+  const booking: Booking = {
+    id: created.fileNo, createdAt: now(), status: 'pending_payment', firstDate: i.date, lastDate: end,
+    items: [{
+      id: `${created.fileNo}-1`, kind: 'package', title: i.title, image: i.image, date: i.date,
+      summary: [i.optionName, `${rooms.rooms} room${rooms.rooms > 1 ? 's' : ''}`, `${rooms.adults} adult${rooms.adults > 1 ? 's' : ''}`, children ? `${children} child${children > 1 ? 'ren' : ''}` : ''].filter(Boolean).join(' · '),
+      status: 'on_request', price: { amount: q.total, currency: 'AED' },
+    }],
+    total: { amount: q.total, currency: 'AED' }, paid: false,
+    expiresAt: new Date(Date.now() + 48 * 3600_000).toISOString(),
+    lead: { name: guestName, email: p.email, mobile: g.mobile },
+  };
+  await save(await db(env), booking, { uid: p.uid, email: p.email, quoteId: created.quoteId });
+  return booking;
+}
+
 // ---------- 2. Payment link ----------
 
 export async function livePaymentLink(env: Env, uid: string, id: string, origin: string): Promise<{ url?: string; paid?: boolean; error?: string } | null> {
@@ -228,9 +279,10 @@ export async function livePaymentVerify(env: Env, id: string, uid?: string): Pro
   if (!paidWith) return { paid: false, first: false, booking: b, email: row.email };
 
   b = {
-    ...b, paid: true, status: 'confirmed', expiresAt: undefined,
+    // Packages stay "on request" until staff have booked the hotels (they confirm within 24 h, or refund in full).
+    ...b, paid: true, status: b.items.some((it) => it.kind === 'package') ? 'on_request' : 'confirmed', expiresAt: undefined,
     payment: { id: paidWith.id, method: 'Card', amount: paidWith.amount, currency: b.total.currency, paidAt: now() },
-    items: b.items.map((it) => ({ ...it, status: 'confirmed' })),
+    items: b.items.map((it) => ({ ...it, status: it.kind === 'package' ? 'on_request' : 'confirmed' })),
   };
   await save(d, b, { uid: row.uid, email: row.email, quoteId: row.quote_id, checkouts: JSON.parse(row.checkouts) });
   return { paid: true, first: true, booking: b, email: row.email };

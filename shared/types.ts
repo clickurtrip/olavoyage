@@ -360,8 +360,10 @@ export type CartItem = {
   childSeats?: number;
   returnDate?: string;
   returnTime?: string;
-  /** Package: rooms. */
+  /** Package: rooms, and the services the guest removed (included) or added (optional). */
   rooms?: Rooms;
+  removed?: string[];
+  added?: string[];
   /** Price when added, shown until the server re-prices it. */
   shownPrice: Money;
 };

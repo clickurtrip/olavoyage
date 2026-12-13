@@ -67,6 +67,9 @@ function RoomsFields({ rooms, setRooms }: { rooms: Rooms; setRooms: (r: Rooms) =
 
 /** Live packages: the guest sends a request; our team confirms the price and sends a secure payment link. */
 function PackageRequest({ p }: { p: PackageDetail }) {
+  const nav = useNavigate();
+  const cart = useCart();
+  const [asRequest, setAsRequest] = useState(false);
   const [date, setDate] = useState('');
   const [rooms, setRooms] = useState<Rooms>({ rooms: 1, adults: 2, childrenWithBed: 0, childrenNoBed: 0, infants: 0 });
   const [user, setUser] = useState<User | null>(null);
@@ -97,6 +100,22 @@ function PackageRequest({ p }: { p: PackageDetail }) {
   useEffect(() => {
     api.me().then((u) => { setUser(u); setMobile((m) => m || u.mobile || ''); }, () => setUser(null));
   }, []);
+  const canPay = !!date && !!quote?.available && !pricing && !asRequest;
+  const book = () => {
+    if (!quote?.available) return;
+    const opts = quote.options ?? [];
+    const changes = [
+      ...opts.filter((o) => !o.optional && !o.chosen).map((o) => `no ${o.title}`),
+      ...opts.filter((o) => o.optional && o.chosen).map((o) => `+ ${o.title}`),
+    ];
+    cart.add({
+      kind: 'package', refId: p.id, title: p.title, image: p.image, url: `/holiday-packages/${p.slug}`, date, rooms, removed, added,
+      pax: { adults: rooms.adults, children: rooms.childrenWithBed + rooms.childrenNoBed, infants: rooms.infants },
+      optionName: [`${p.nights} nights`, ...changes].join(' · '), shownPrice: { amount: quote.total, currency: quote.currency },
+    });
+    track('add_to_cart', { item_name: p.title, item_category: 'package', value: quote.total, currency: 'AED' });
+    nav('/checkout');
+  };
   const send = async () => {
     setErr('');
     if (!date) return setErr('Please pick a start date.');
@@ -152,15 +171,25 @@ function PackageRequest({ p }: { p: PackageDetail }) {
             </div>
           )}
           {date && quote && !quote.available && !pricing && quote.note && <p className="rounded-xl bg-soft px-3 py-2 text-sm text-ink2">{quote.note}</p>}
-          {user && (
+          {user && !canPay && (
             <>
               <div className="rounded-xl border border-line px-3 py-2"><Field label="Mobile with WhatsApp"><input type="tel" autoComplete="tel" value={mobile} onChange={(e) => setMobile(e.target.value)} placeholder="+971 50 123 4567" className={inputClass} /></Field></div>
               <div className="rounded-xl border border-line px-3 py-2"><Field label="Anything we should know? (optional)"><textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Hotel preference, flights, special occasion…" className={cn(inputClass, 'resize-none')} /></Field></div>
             </>
           )}
           {err && <p className="rounded-xl bg-warn-soft px-3 py-2 text-sm text-warn">{err}</p>}
-          <Btn block disabled={busy} onClick={() => (user ? void send() : setLogin(true))}>{user ? 'Send booking request' : 'Request to book'}</Btn>
-          <p className="text-center text-[13px] text-muted">No payment now. We re-check availability and send you a secure payment link.</p>
+          {canPay ? (
+            <>
+              <Btn block onClick={book}>Book and pay now</Btn>
+              <p className="text-center text-[13px] text-muted">Secure card payment. Hotels confirmed within 24 hours, or a full refund.</p>
+              <button type="button" onClick={() => setAsRequest(true)} className="text-center text-[13px] font-semibold text-ink2 underline">Prefer to ask first? Send a request instead</button>
+            </>
+          ) : (
+            <>
+              <Btn block disabled={busy} onClick={() => (user ? void send() : setLogin(true))}>{user ? 'Send booking request' : 'Request to book'}</Btn>
+              <p className="text-center text-[13px] text-muted">No payment now. We re-check availability and send you a secure payment link.</p>
+            </>
+          )}
         </>
       )}
       <button type="button" onClick={() => { track('generate_lead', { item_name: p.title, item_category: 'package' }); openChat(`Hi, I'd like to customise "${p.title}".`); }} className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border-[1.5px] border-line font-bold"><MessageCircle className="size-[18px]" />Customise this trip</button>

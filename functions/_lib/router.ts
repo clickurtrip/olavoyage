@@ -4,7 +4,7 @@
 // Logged-in endpoints read the Bubble user id and email from the signed session cookie and pass them
 // to Bubble themselves, so the browser can never act as another customer.
 import type {
-  Booking, CartItem, CountryCode, PricedItem, GuestDetails, PackageCard, PackageDetail, Place, TransferRoute, User,
+  Booking, CartItem, CountryCode, PackageQuote, PricedItem, GuestDetails, PackageCard, PackageDetail, Place, TransferRoute, User,
 } from '../../shared/types';
 import { BubbleError, callBubble } from './bubble';
 import { cached, purgeAll } from './cache';
@@ -61,6 +61,11 @@ async function preprice(env: Env, items: CartItem[]) {
   const countries = new Map<string, CountryCode | undefined>();
   const t = items.some((x) => x.kind === 'transfer') ? await liveTransfers(env) : null;
   if (t) for (const i of items.filter((x) => x.kind === 'transfer')) pre.set(i.key, await livePriceTransfer(env, t, i));
+  for (const i of items.filter((x) => x.kind === 'package')) {
+    if (!(await isLivePackage(env, i.refId))) continue;
+    const q = await packageQuote(env, { packageId: i.refId, date: i.date, ...(i.rooms ?? { rooms: 1, adults: i.pax.adults, childrenWithBed: i.pax.children, childrenNoBed: 0, infants: i.pax.infants ?? 0 }), removed: i.removed, added: i.added }).catch(() => null);
+    pre.set(i.key, q?.available ? { key: i.key, price: { amount: q.total, currency: q.currency }, needs: [] } : { key: i.key, error: q?.note ?? 'This package needs a price check. Please send a request from the package page.', needs: [] });
+  }
   if (!activitiesLive(env)) return { pre, countries };
   for (const i of items.filter((x) => x.kind === 'activity')) {
     pre.set(i.key, await livePriceActivity(env, i));
@@ -125,6 +130,8 @@ const loadRoutes = (env: Env) =>
 
 /** ClickUrTrip packages marked "OV Online" (null = none yet: the site keeps its sample packages, kept out of Google). */
 const livePackages = async (env: Env) => (useMock(env) ? null : packageData(env));
+/** True for a ClickUrTrip package (priced and booked live); false for the sample packages. */
+const isLivePackage = async (env: Env, id: string) => !!id && !!(await livePackages(env))?.some((x) => x.id === id);
 
 const loadPackages = (env: Env, p: { country?: string }) =>
   cached('packages', p, async (): Promise<PackageCard[]> => {
@@ -191,7 +198,7 @@ const PUBLIC: Record<string, Handler> = {
     return r ?? error(404, "We don't cover that route yet. Chat with us or email info@olavoyage.ae for a quote.", 'no_route');
   },
 
-  package_quote: async ({ env, params, mock: m }) => {
+  package_quote: async ({ env, params }) => {
     const p = {
       packageId: str(params.packageId), date: str(params.date), rooms: num(params.rooms, 1), adults: num(params.adults, 2),
       childrenWithBed: num(params.childrenWithBed), childrenNoBed: num(params.childrenNoBed), infants: num(params.infants),
@@ -199,8 +206,11 @@ const PUBLIC: Record<string, Handler> = {
     const ids = (v: unknown) => (Array.isArray(v) ? v.map(String).filter((x) => /^[0-9x]+$/.test(x)).slice(0, 40) : []);
     if (p.date && (!/^\d{4}-\d{2}-\d{2}$/.test(p.date) || p.date <= new Date().toISOString().slice(0, 10))) return error(400, 'Please pick a date from tomorrow.', 'bad_date');
     if (p.rooms < 1 || p.rooms > 6 || p.adults < 1 || p.adults + p.childrenWithBed + p.childrenNoBed > 30) return error(400, 'Please check rooms and guests.', 'bad_guests');
-    const q = m ? mock.packageQuote(p) : await packageQuote(env, { ...p, removed: ids(params.removed), added: ids(params.added) });
-    return q ?? error(404, "We couldn't find that package.", 'not_found');
+    const live = await isLivePackage(env, p.packageId);
+    const q = live ? await packageQuote(env, { ...p, removed: ids(params.removed), added: ids(params.added) }) : mock.packageQuote(p);
+    if (!q) return error(404, "We couldn't find that package.", 'not_found');
+    const { cost: _cost, ...pub } = q as PackageQuote & { cost?: number };
+    return pub;
   },
 
   /** Re-prices the whole cart (never trusts browser prices). */
@@ -397,7 +407,7 @@ const PRIVATE: Record<string, Handler> = {
   },
 
   /** Live packages: a booking request (no payment). ClickUrTrip gets a Package query; staff send the price and a payment link. */
-  package_request: async ({ env, params, session, mock: m }) => {
+  package_request: async ({ env, params, session }) => {
     const email = session?.p?.email ?? '';
     const r = {
       packageId: str(params.packageId), date: str(params.date), rooms: num(params.rooms, 1), adults: num(params.adults, 2),
@@ -410,7 +420,7 @@ const PRIVATE: Record<string, Handler> = {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date) || r.date <= new Date().toISOString().slice(0, 10)) return error(400, 'Please pick a start date.', 'bad_date');
     if (!/^\+?[0-9 ]{8,16}$/.test(r.mobile)) return error(400, 'Please enter a mobile number with country code, e.g. +971 50 123 4567.', 'invalid_mobile');
     if (r.adults < 1 || r.rooms < 1 || r.rooms > 6 || r.adults + r.childrenWithBed + r.childrenNoBed > 30) return error(400, 'Please check rooms and guests.', 'bad_guests');
-    if (m) return { ref: 'PK-DEMO' };
+    if (!(await isLivePackage(env, r.packageId))) return { ref: 'PK-DEMO' };
     const list = await livePackages(env);
     if (!list) return error(400, 'Packages cannot be requested online right now. Please chat with us or email info@olavoyage.ae.', 'not_available');
     const res = await packageRequest(env, list, r, { email, name: session?.p?.name ?? '' });
