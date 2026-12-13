@@ -5,6 +5,9 @@
 import type { Env } from '../functions/_lib/env';
 import { handleAdmin, serveMedia } from '../functions/_lib/admin/api';
 import { handle } from '../functions/_lib/router';
+import { purgeAll } from '../functions/_lib/cache';
+import { refreshPackageFromPrices } from '../functions/_lib/live-packages';
+import { useMock } from '../functions/_lib/env';
 import { cleanSlug } from '../functions/_lib/live-activities';
 import { catalogPages, llmsTxt, redirectFor, robotsTxt, sitemapImagesXml, sitemapPagesXml, sitemapXml, withSeo } from '../functions/_lib/seo';
 
@@ -38,5 +41,18 @@ export default {
     const res = await env.ASSETS.fetch(request);
     const isPage = request.method === 'GET' && !/\.[a-z0-9]{2,5}$/i.test(pathname) && (res.headers.get('content-type') ?? '').includes('text/html');
     return isPage ? withSeo(request, env, res) : res;
+  },
+
+  /** Daily (wrangler.toml [triggers]): save each package's "from" price in ClickUrTrip, then refresh the site's copy. */
+  async scheduled(_event: ScheduledController, env: WorkerEnv, ctx: ExecutionContext): Promise<void> {
+    if (useMock(env)) return;
+    ctx.waitUntil(
+      refreshPackageFromPrices(env)
+        .then(async (r) => {
+          console.log('package from prices', r);
+          if (r.updated) await purgeAll();
+        })
+        .catch((e) => console.error('package from prices failed', e)),
+    );
   },
 } satisfies ExportedHandler<WorkerEnv>;

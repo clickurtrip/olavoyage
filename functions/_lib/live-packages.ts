@@ -15,7 +15,7 @@ type RawPackage = {
   minPax: number; baseAdults: number; from: number; cur: string; validFrom: string; validTill: string;
   tags: string[]; cities: string[]; itinerary: { day: number; title: string; text: string }[]; inc: string[]; exc: string[]; lines: RawLine[];
   /** Filled in by staff in the builder's "Website OlaVoyage" section. */
-  web?: { itin: string; inc: string; exc: string; gallery: string[] };
+  web?: { itin: string; inc: string; exc: string; gallery: string[]; ovFrom?: number };
 };
 
 /** Staff write the itinerary as "Day 1: Title" then the details, with a blank line between days. */
@@ -85,10 +85,11 @@ export const packageData = (env: Env): Promise<PackageDetail[] | null> =>
       const raw = (r?.packages ?? []).filter((p) => p?.id && p.title && (!p.validTill || p.validTill.slice(0, 10) >= today));
       const list: PackageDetail[] = [];
       for (const p of raw) {
-        // Our own live "from" price (2 adults sharing). ClickUrTrip's stored Starting Rate is only a fallback.
-        const live = await packageFromPrice(env, p.id).catch(() => 0);
+        // Our own "from" price (AED, 2 adults sharing), saved on the package once a day by refreshPackageFromPrices.
+        // ClickUrTrip's Starting Rate is only a fallback; neither = "Price on request".
         const d = toDetail(p);
-        if (live) d.fromPrice = { amount: live, currency: 'AED' };
+        const ov = Number(p.web?.ovFrom) || 0;
+        if (ov > 0) d.fromPrice = { amount: ov, currency: 'AED' };
         else if (!(p.from > 0)) d.fromPrice = { amount: 0, currency: 'AED' };
         list.push(d);
       }
@@ -97,6 +98,29 @@ export const packageData = (env: Env): Promise<PackageDetail[] | null> =>
       return null;
     }
   });
+
+/**
+ * Daily job (Worker cron): works out each online package's "from" price with live rates and saves it on the
+ * Tour Package in ClickUrTrip (OV From Price AED). Only changed prices are written. Returns what it did.
+ */
+export async function refreshPackageFromPrices(env: Env): Promise<{ checked: number; updated: number; failed: number }> {
+  const r = await callBubble<{ packages?: RawPackage[] }>(env, 'ov_package_data', {});
+  const out = { checked: 0, updated: 0, failed: 0 };
+  for (const p of r?.packages ?? []) {
+    if (!p?.id) continue;
+    out.checked += 1;
+    try {
+      const price = await packageFromPrice(env, p.id);
+      if (Math.abs(price - (Number(p.web?.ovFrom) || 0)) < 0.01) continue;
+      await callBubble(env, 'ov_package_set_from', { pkg: p.id, amount: price });
+      out.updated += 1;
+    } catch (e) {
+      console.error('package from price', p.id, e);
+      out.failed += 1;
+    }
+  }
+  return out;
+}
 
 export const toCard = ({ id, slug, title, image, country, nights, days, cities, includes, fromPrice, badge }: PackageDetail): PackageCard =>
   ({ id, slug, title, image, country, nights, days, cities, includes, fromPrice, badge });
