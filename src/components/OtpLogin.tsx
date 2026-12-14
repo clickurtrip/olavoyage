@@ -8,7 +8,21 @@ import { api, ApiError } from '@/lib/api';
 import { setUserEmail, track } from '@/lib/track';
 import { Btn, Field, inputClass } from './ui';
 
-const waOn = () => typeof window !== 'undefined' && !!(window as unknown as { __OV?: { waLogin?: boolean } }).__OV?.waLogin;
+/** WhatsApp login: on for everyone, or (testing) only in browsers that opened a page with ?wa_test=1 (?wa_test=0 turns it off). */
+function waOn(): boolean {
+  if (typeof window === 'undefined') return false;
+  const ov = (window as unknown as { __OV?: { waLogin?: boolean; waTesters?: boolean } }).__OV;
+  if (ov?.waLogin) return true;
+  if (!ov?.waTesters) return false;
+  try {
+    const q = new URLSearchParams(window.location.search).get('wa_test');
+    if (q === '1') localStorage.setItem('ov_wa_test', '1');
+    if (q === '0') localStorage.removeItem('ov_wa_test');
+    return localStorage.getItem('ov_wa_test') === '1';
+  } catch {
+    return false;
+  }
+}
 const isPhone = () => typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
 
 export function OtpLogin(props: { onDone: (u: User) => void; title?: string; sub?: string }) {

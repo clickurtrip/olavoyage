@@ -30,6 +30,8 @@ export interface Env {
   CHAT_ENQUIRY_EMAIL?: string;
   /** WhatsApp login: Ola Voyage's WhatsApp Business number guests send their code to (digits, e.g. 9714xxxxxxx). Variable. */
   OLA_WA_NUMBER?: string;
+  /** "1" while testing (e.g. Meta's test number): the WhatsApp button only shows after visiting any page with ?wa_test=1. */
+  WA_LOGIN_TESTERS?: string;
   /** WhatsApp login, own number: Meta app secret, checks webhook calls really come from Meta. Secret. */
   WA_APP_SECRET?: string;
   /** WhatsApp login, own number: any random text, typed again in Meta when saving the webhook. Secret. */
