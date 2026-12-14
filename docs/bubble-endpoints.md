@@ -68,7 +68,7 @@ Rules: closed weekdays and operational dates from the Activity; min/max pax; chi
 ### `ov_transfer_search`
 **In:** `mode` (`airport` / `local` / `intercity` / `hourly`), `from`, `to` (place ids; `to` = `from` for hourly), `date`, `time`, `pax`, `bags` (large), `handBags` (cabin), `childSeats`, `hours` (hourly: 5 = half day, 10 = full day), `returnDate`, `returnTime` (optional, not for hourly).
 **Rules:** airport = exactly one end is an airport; local = same city, no airport; intercity = different cities; hourly = ClickUrTrip's disposal rates (`auto-quote-transfer-disposal`). When the places don't fit the type, return 400 with a sentence for the traveller.
-**Out:** `TransferResult`: `mode`, `from`, `to`, `hours`, `withReturn`, `childSeats`, `distanceKm`, `durationMin`, `waitingMin`, `freeCancelHours`, `options[]` (one per vehicle class: Transfer Rate id, class, name, models, image, pax, bags, inclusions, **total price per car including the return trip and child seats**). Only vehicles that fit `pax` and the luggage.
+**Out:** `TransferResult`: `mode`, `from`, `to`, `hours`, `withReturn`, `childSeats`, `distanceKm`, `durationMin`, `waitingMin`, `freeCancelHours`, `options[]` (one per vehicle class: Transfer Rate id, class, name, models, image (first photo in the Vehicle's Images field in ClickUrTrip via ov_transfer_data `vehicles[].img`, else a neutral drawing), pax, bags, inclusions, **total price per car including the return trip and child seats**). Only vehicles that fit `pax` and the luggage.
 **Routes:** `ov_transfer_routes` items also carry `mode` (and `hours` for hourly pages, e.g. `dubai-full-day-car-with-driver`).
 
 ### `ov_package_quote`

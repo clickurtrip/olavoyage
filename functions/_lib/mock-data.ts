@@ -250,10 +250,10 @@ export const ZONE_RATES: Record<string, [number, number, number]> = {
 };
 
 export const VEHICLES = [
-  { vehicleClass: 'standard' as const, name: 'Standard', models: 'Toyota Camry, Lexus ES or similar', image: `${IMG}/car-standard.jpg`, pax: 3, bags: 2, factor: 1, inclusions: ['Meet & greet', 'Bottled water', 'Free cancellation 12 h'] },
-  { vehicleClass: 'business' as const, name: 'Business', models: 'Mercedes-Benz E-Class or similar', image: `${IMG}/car-business.jpg`, pax: 3, bags: 2, factor: 2.08, inclusions: ['Chauffeur in suit', 'Wi-Fi', 'Free cancellation 12 h'] },
-  { vehicleClass: 'suv' as const, name: 'SUV / minivan', models: 'GMC Yukon, Toyota Previa or similar', image: `${IMG}/car-van.jpg`, pax: 6, bags: 5, factor: 1.5, inclusions: ['Meet & greet', 'Child seats on request'] },
-  { vehicleClass: 'van' as const, name: 'Group van', models: 'Toyota HiAce or similar', image: `${IMG}/car-van.jpg`, pax: 12, bags: 10, factor: 2.33, inclusions: ['Meet & greet', 'Space for big luggage'] },
+  { vehicleClass: 'standard' as const, name: 'Standard', models: 'Toyota Camry, Lexus ES or similar', image: "/images/vehicles/car.svg", pax: 3, bags: 2, factor: 1, inclusions: ['Meet & greet', 'Bottled water', 'Free cancellation 12 h'] },
+  { vehicleClass: 'business' as const, name: 'Business', models: 'Mercedes-Benz E-Class or similar', image: "/images/vehicles/car.svg", pax: 3, bags: 2, factor: 2.08, inclusions: ['Chauffeur in suit', 'Wi-Fi', 'Free cancellation 12 h'] },
+  { vehicleClass: 'suv' as const, name: 'SUV / minivan', models: 'GMC Yukon, Toyota Previa or similar', image: "/images/vehicles/suv.svg", pax: 6, bags: 5, factor: 1.5, inclusions: ['Meet & greet', 'Child seats on request'] },
+  { vehicleClass: 'van' as const, name: 'Group van', models: 'Toyota HiAce or similar', image: "/images/vehicles/van.svg", pax: 12, bags: 10, factor: 2.33, inclusions: ['Meet & greet', 'Space for big luggage'] },
 ];
 
 export const ROUTE_SLUGS: { slug: string; mode: 'airport' | 'local' | 'intercity' | 'hourly'; from: string; to: string; hours?: number }[] = [

@@ -8,7 +8,7 @@ import { cached } from './cache';
 import type { Env } from './env';
 import { livePickupLocations } from './pickup';
 
-type RawVehicle = { id: string; name: string; pax: number; paxBags: number; bags: number };
+type RawVehicle = { id: string; name: string; pax: number; paxBags: number; bags: number; img?: string };
 type RawRate = {
   id: string; svc: string; type: string; trip: string; from: string[]; to: string[];
   unit: number; adult: number; child: number; maxHr: number; sicMin: number; sicMax: number;
@@ -18,7 +18,7 @@ type RawArea = { id: string; name: string; city?: string; cc?: string };
 type Data = { rates: RawRate[]; areas: Record<string, Place> };
 
 const CUR = 'AED';
-const IMG = '/images/demo';
+const IMG = '/images/vehicles';
 // ClickUrTrip's service types: short codes (APT/LOT/ICT) or names ("Airport Transfers", "Intercity Transfers", "Attraction").
 const SVC: Record<string, RegExp> = { airport: /\bAPT\b|airport/i, local: /\bLOT\b|local|attraction|city/i, intercity: /\bICT\b|intercity|inter-city/i };
 const svcIs = (r: RawRate, mode: string) => (SVC[mode] ?? SVC.airport).test(String(r.svc ?? ''));
@@ -104,7 +104,12 @@ function classOf(name: string, pax: number): VehicleClass {
   if (pax >= 5 || /suv|gmc|yukon|tahoe|suburban|previa|carnival|land cruiser|patrol/i.test(name)) return 'suv';
   return 'standard';
 }
-const imageOf = (c: VehicleClass) => `${IMG}/${c === 'business' ? 'car-business' : c === 'standard' ? 'car-standard' : 'car-van'}.jpg`;
+// Neutral drawing per class, used until the Vehicle has a photo in ClickUrTrip (Vehicle → Images, first one wins).
+const imageOf = (c: VehicleClass) => `${IMG}/${c === 'bus' ? 'bus' : c === 'van' ? 'van' : c === 'suv' ? 'suv' : 'car'}.svg`;
+const photoOf = (cars: RawVehicle[]) => {
+  const u = cars.map((v) => String(v.img ?? '').trim()).find(Boolean);
+  return u ? (u.startsWith('//') ? `https:${u}` : u) : undefined;
+};
 
 const pos = (n: unknown) => (Number(n) > 0 ? Number(n) : 0);
 
@@ -175,7 +180,7 @@ export async function liveTransferSearch(env: Env, d: Data, s: Search): Promise<
     if (isShared(r)) {
       if ((pos(r.sicMin) && pax < r.sicMin) || (pos(r.sicMax) && pax > r.sicMax)) continue;
       options.push({
-        id, vehicleClass: 'bus', name: 'Shared transfer', models: 'Seat in a shared coach or van', image: imageOf('bus'), pax: pos(r.sicMax) || pax, bags: pax,
+        id, vehicleClass: 'bus', name: 'Shared transfer', models: 'Seat in a shared coach or van', image: photoOf(r.vehicles ?? []) ?? imageOf('bus'), pax: pos(r.sicMax) || pax, bags: pax,
         inclusions: ['Price per person', ...(fa ? ['Meet & greet at arrivals'] : []), ...(withReturn ? ['Return trip included'] : [])],
         price: { amount: Math.round(amount * 100) / 100, currency: CUR },
       });
@@ -192,7 +197,7 @@ export async function liveTransferSearch(env: Env, d: Data, s: Search): Promise<
       id, vehicleClass: cls,
       name: { standard: 'Standard car', business: 'Business car', suv: 'SUV / minivan', van: 'Van', bus: 'Bus' }[cls],
       models: names.length ? `${names.slice(0, 3).join(', ')}${names.length > 3 ? ' or similar' : names.length > 1 ? '' : ' or similar'}` : 'Car with driver',
-      image: imageOf(cls), pax: maxPax || pax, bags: maxBags || luggage,
+      image: photoOf(cars) ?? imageOf(cls), pax: maxPax || pax, bags: maxBags || luggage,
       inclusions: ['Price per car', ...(fa ? ['Meet & greet at arrivals', 'Flight tracking'] : []), ...(ta ? ['Drop-off at departures'] : []), ...(withReturn ? ['Return trip included'] : [])],
       price: { amount: Math.round(amount * 100) / 100, currency: CUR },
     });
