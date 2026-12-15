@@ -111,6 +111,14 @@ const photoOf = (cars: RawVehicle[]) => {
   return u ? (u.startsWith('//') ? `https:${u}` : u) : undefined;
 };
 
+const cityKey = (v: string) => String(v ?? '').toLowerCase().replace(/[^a-z]/g, '').slice(0, 5);
+/** For an area like "Dubai City" whose name is its own city, the city it stands for; else ''. */
+function cityWide(d: Data, id: string): string {
+  const a = d.areas[id];
+  const m = a && /^(.+?)\s+city$/i.exec(a.name);
+  return m && a.city && cityKey(m[1]) === cityKey(a.city) ? cityKey(a.city) : '';
+}
+
 const pos = (n: unknown) => (Number(n) > 0 ? Number(n) : 0);
 
 type Search = TransferSearch & { adults?: number; children?: number };
@@ -133,8 +141,13 @@ export async function liveTransferSearch(env: Env, d: Data, s: Search): Promise<
   const luggage = (Number(s.bags) || 0) + Math.ceil((Number(s.handBags) || 0) / 2);
   const mode = s.mode;
 
+  // A rate's area matches exactly, or (only when no exact rate exists) through a city-wide area such as
+  // "Dubai City", which in ClickUrTrip means anywhere in Dubai. Airports are never covered city-wide.
+  let wide = false;
+  const covers = (ids: string[], p: Place) =>
+    ids.includes(p.id) || (wide && p.type !== 'airport' && !!p.city && ids.some((id) => cityWide(d, id) === cityKey(p.city)));
   const fits = (r: RawRate, a: Place, b: Place, on: string) =>
-    svcIs(r, mode) && r.from.includes(a.id) && r.to.includes(b.id) && validOn(r, on);
+    svcIs(r, mode) && covers(r.from, a) && covers(r.to, b) && validOn(r, on);
   const key = (r: RawRate) => (isShared(r) ? 'shared' : r.vehicles.map((v) => v.id).sort().join('+') || r.id);
   const pool = d.rates.filter((r) => isPrivate(r) || isShared(r));
   // Rates for the way there, falling back to rates set up the other way round.
@@ -144,10 +157,20 @@ export async function liveTransferSearch(env: Env, d: Data, s: Search): Promise<
     return [...forward, ...reverse.filter((r) => !have.has(key(r)))];
   };
   const ow = pool.filter((r) => !isReturn(r));
-  const there = either(ow.filter((r) => fits(r, from, to, date)), ow.filter((r) => fits(r, to, from, date)));
-  const back = withReturn ? either(ow.filter((r) => fits(r, to, from, retDate)), ow.filter((r) => fits(r, from, to, retDate))) : [];
   const rts = pool.filter(isReturn);
-  const roundTrips = withReturn ? either(rts.filter((r) => fits(r, from, to, date)), rts.filter((r) => fits(r, to, from, date))) : [];
+  const match = () => ({
+    there: either(ow.filter((r) => fits(r, from, to, date)), ow.filter((r) => fits(r, to, from, date))),
+    back: withReturn ? either(ow.filter((r) => fits(r, to, from, retDate)), ow.filter((r) => fits(r, from, to, retDate))) : [],
+    roundTrips: withReturn ? either(rts.filter((r) => fits(r, from, to, date)), rts.filter((r) => fits(r, to, from, date))) : [],
+  });
+  let m = match();
+  if (!m.there.length && !m.roundTrips.length) {
+    wide = true;
+    m = match();
+  }
+  const { there, back, roundTrips } = m;
+  if (!there.length && !roundTrips.length)
+    return { error: `We don't have an online price from ${from.name} to ${to.name} yet. Chat with us or email info@olavoyage.ae and we will send you a price quickly.` };
 
   const fa = from.type === 'airport';
   const ta = to.type === 'airport';
