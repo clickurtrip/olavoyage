@@ -105,6 +105,7 @@ export function SiteFooter() {
             <div className="flex flex-wrap gap-2">
               {['Visa', 'Mastercard', 'Apple Pay', 'Google Pay', 'Secured by Nomod'].map((x) => <span key={x} className="rounded-lg bg-[#232a26] px-2.5 py-1.5 text-xs font-semibold text-[#dde3df]">{x}</span>)}
             </div>
+            <SocialLinks />
           </div>
           {([
             ['UAE', [['Dubai things to do', '/things-to-do/dubai'], ['Abu Dhabi tours', '/things-to-do/abu-dhabi'], ['Holiday packages', '/holiday-packages']]],
@@ -124,6 +125,34 @@ export function SiteFooter() {
         </div>
       </div>
     </footer>
+  );
+}
+
+// Simple brand marks (24×24 paths) for the footer social links.
+const SOCIAL: [RegExp, string, string][] = [
+  [/instagram\./i, 'Instagram', 'M12 2.2c3.2 0 3.6 0 4.8.1 1.2.1 1.8.2 2.2.4.6.2 1 .5 1.4.9.4.4.7.8.9 1.4.2.4.4 1 .4 2.2.1 1.3.1 1.6.1 4.8s0 3.6-.1 4.8c-.1 1.2-.2 1.8-.4 2.2-.2.6-.5 1-.9 1.4-.4.4-.8.7-1.4.9-.4.2-1 .4-2.2.4-1.3.1-1.6.1-4.8.1s-3.6 0-4.8-.1c-1.2-.1-1.8-.2-2.2-.4-.6-.2-1-.5-1.4-.9-.4-.4-.7-.8-.9-1.4-.2-.4-.4-1-.4-2.2C2.2 15.6 2.2 15.2 2.2 12s0-3.6.1-4.8c.1-1.2.2-1.8.4-2.2.2-.6.5-1 .9-1.4.4-.4.8-.7 1.4-.9.4-.2 1-.4 2.2-.4C8.4 2.2 8.8 2.2 12 2.2zm0 4.7a5.1 5.1 0 1 0 0 10.2 5.1 5.1 0 0 0 0-10.2zm0 8.4a3.3 3.3 0 1 1 0-6.6 3.3 3.3 0 0 1 0 6.6zm5.3-9.8a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4z'],
+  [/facebook\.|fb\.com/i, 'Facebook', 'M13.5 21.9v-7.9h2.7l.4-3.1h-3.1V8.9c0-.9.3-1.5 1.6-1.5h1.7V4.6c-.3 0-1.3-.1-2.4-.1-2.4 0-4 1.5-4 4.1v2.3H7.6v3.1h2.8v7.9h3.1z'],
+  [/linkedin\./i, 'LinkedIn', 'M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 9.5h4V21H3V9.5zm6.5 0h3.8v1.6h.1c.5-1 1.8-2 3.8-2 4 0 4.8 2.6 4.8 6V21h-4v-5.1c0-1.2 0-2.8-1.7-2.8s-2 1.3-2 2.7V21h-4V9.5z'],
+  [/youtube\.|youtu\.be/i, 'YouTube', 'M23 7.2a3 3 0 0 0-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 0 0 1 7.2 31 31 0 0 0 .5 12 31 31 0 0 0 1 16.8a3 3 0 0 0 2.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 0 0 2.1-2.1 31 31 0 0 0 .5-4.8 31 31 0 0 0-.5-4.8zM9.7 15V9l5.8 3-5.8 3z'],
+  [/tiktok\./i, 'TikTok', 'M16.6 2h-3.3v13.4a2.9 2.9 0 1 1-2.1-2.8V9.2a6.2 6.2 0 1 0 5.4 6.2V8.6a7.6 7.6 0 0 0 4.4 1.4V6.7a4.4 4.4 0 0 1-4.4-4.4V2z'],
+  [/(^|\/\/|\.)(x|twitter)\.com/i, 'X', 'M17.8 3h3.1l-6.8 7.7L22 21h-6.2l-4.9-6.4L5.3 21H2.2l7.2-8.3L1.8 3h6.4l4.4 5.8L17.8 3zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5z'],
+  [/pinterest\./i, 'Pinterest', 'M12 2a10 10 0 0 0-3.6 19.3c-.1-.8-.2-2 0-2.9l1.2-5s-.3-.6-.3-1.5c0-1.4.8-2.4 1.8-2.4.9 0 1.3.6 1.3 1.4 0 .8-.5 2.1-.8 3.3-.2 1 .5 1.8 1.5 1.8 1.8 0 3.2-1.9 3.2-4.7 0-2.5-1.8-4.2-4.3-4.2-2.9 0-4.6 2.2-4.6 4.4 0 .9.3 1.8.8 2.3l.1.3-.3 1.2c0 .2-.2.3-.4.2-1.3-.6-2.1-2.5-2.1-4 0-3.3 2.4-6.3 6.9-6.3 3.6 0 6.4 2.6 6.4 6 0 3.6-2.3 6.5-5.4 6.5-1.1 0-2.1-.6-2.4-1.2l-.7 2.5c-.2.9-.9 2.1-1.3 2.8A10 10 0 1 0 12 2z'],
+];
+function SocialLinks() {
+  if (!BUSINESS.social.length) return null;
+  return (
+    <div className="flex flex-wrap gap-2">
+      {BUSINESS.social.map((u) => {
+        const m = SOCIAL.find(([re]) => re.test(u));
+        const label = m?.[1] ?? 'Website';
+        return (
+          <a key={u} href={u} target="_blank" rel="noopener noreferrer me" aria-label={`${BUSINESS.name} on ${label}`} title={label}
+            className="grid h-9 w-9 place-items-center rounded-full bg-[#232a26] text-[#dde3df] transition hover:bg-[#b5cc22] hover:text-[#151a17]">
+            {m ? <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d={m[2]} /></svg> : <Globe size={17} aria-hidden="true" />}
+          </a>
+        );
+      })}
+    </div>
   );
 }
 

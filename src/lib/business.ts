@@ -12,7 +12,7 @@ const DEFAULTS = {
 };
 
 
-type Company = { name?: string; legalName?: string; address?: string; trn?: string; email?: string; bookingsEmail?: string };
+type Company = { name?: string; legalName?: string; address?: string; trn?: string; email?: string; bookingsEmail?: string; social?: string[] };
 // Admin → Global settings → Company details override these (the Worker puts them in window.__OV.company).
 const fromAdmin: Company = (typeof window !== 'undefined' && (window as unknown as { __OV?: { company?: Company } }).__OV?.company) || {};
 const pick = (v: string | undefined, d: string) => (v && v.trim() ? v.trim() : d);
@@ -24,4 +24,6 @@ export const BUSINESS = {
   trn: (fromAdmin.trn ?? DEFAULTS.trn).trim(),
   email: pick(fromAdmin.email, DEFAULTS.email),
   bookingsEmail: pick(fromAdmin.bookingsEmail, DEFAULTS.bookingsEmail),
+  /** Admin → Global settings → Social profiles (full https:// links). */
+  social: (Array.isArray(fromAdmin.social) ? fromAdmin.social : []).filter((u) => /^https:\/\//i.test(String(u))),
 };
