@@ -162,7 +162,8 @@ export const rawActivities = (env: Env) =>
     // to the rate; when there are none, work them out from the transfer search (round trip, same area and service type).
     await Promise.all(priced.filter((a) => sellKind(a.tourType) === 'tour' && !(Number(a.sicFrom) > 0) && !(Number(a.pvtFrom) > 0)).map(async (a) => {
       const day = today(country(a.countryCode));
-      const list = effectiveTransfers((await rawTransfers(env, a.id, (await rawDetail(env, a.id))?.areaId)).searched, a.tourType).filter((t) => t.active && (!t.validTill || dayOf(t.validTill) >= day));
+      // Straight to ClickUrTrip (no per-tour cache reads/writes): keeps a cold list load under the subrequest limit.
+      const list = effectiveTransfers((await fetchTransfers(env, a.id, (await fetchDetail(env, a.id))?.areaId)).searched, a.tourType).filter((t) => t.active && (!t.validTill || dayOf(t.validTill) >= day));
       const sic = list.filter(isSic).map((t) => t.adult).filter((n) => n > 0);
       const pvt = list.filter((t) => !isSic(t)).map((t) => t.unit).filter((n) => n > 0);
       if (sic.length) a.sicFrom = Math.min(...sic);
@@ -171,25 +172,26 @@ export const rawActivities = (env: Env) =>
     return priced.filter((a) => sellKind(a.tourType) !== 'tour' || Number(a.sicFrom) > 0 || Number(a.pvtFrom) > 0);
   });
 
-const rawDetail = (env: Env, id: string) =>
-  cached('bubble_activity', { id }, async () => {
-    const r = await callBubble<{ activities?: RawActivity[] }>(env, 'ov_activity_detail', { activity: id });
-    const a = r?.activities?.[0] ?? null;
-    // Time slots only for products marked "Slot" in ClickUrTrip; rates of other products may still carry old slot lists.
-    if (a && a.slot === false) a.rates = (a.rates ?? []).map((x) => ({ ...x, slots: [] }));
-    return a;
-  });
+const rawDetail = (env: Env, id: string) => cached('bubble_activity', { id }, () => fetchDetail(env, id));
+async function fetchDetail(env: Env, id: string) {
+  const r = await callBubble<{ activities?: RawActivity[] }>(env, 'ov_activity_detail', { activity: id });
+  const a = r?.activities?.[0] ?? null;
+  // Time slots only for products marked "Slot" in ClickUrTrip; rates of other products may still carry old slot lists.
+  if (a && a.slot === false) a.rates = (a.rates ?? []).map((x) => ({ ...x, slots: [] }));
+  return a;
+}
 
 /**
  * Transfers of an activity. The "searched" ones (not linked to a rate) match by the activity's Area; with no Area set,
  * Bubble would ignore that filter and return transfers for anywhere, so they are dropped.
  */
 const rawTransfers = (env: Env, id: string, areaId: string | undefined) =>
-  cached('bubble_activity_transfers', { id }, async () => {
-    const r = await callBubble<RawTransfers>(env, 'ov_activity_transfers', { activity: id });
-    const searchOk = !!areaId;
-    return { rates: r?.rates ?? [], areas: r?.areas ?? [], searched: searchOk ? r?.searched ?? [] : [], searchedAreas: searchOk ? r?.searchedAreas ?? [] : [] };
-  });
+  cached('bubble_activity_transfers', { id }, () => fetchTransfers(env, id, areaId));
+async function fetchTransfers(env: Env, id: string, areaId: string | undefined): Promise<RawTransfers> {
+  const r = await callBubble<RawTransfers>(env, 'ov_activity_transfers', { activity: id });
+  const searchOk = !!areaId;
+  return { rates: r?.rates ?? [], areas: r?.areas ?? [], searched: searchOk ? r?.searched ?? [] : [], searchedAreas: searchOk ? r?.searchedAreas ?? [] : [] };
+}
 
 export async function liveActivities(env: Env, p: { city?: string; category?: string; country?: string }): Promise<ActivityCard[]> {
   return (await rawActivities(env)).map(card).filter(
