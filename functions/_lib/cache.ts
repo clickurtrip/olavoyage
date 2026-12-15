@@ -9,21 +9,20 @@ const GEN_KEY = 'https://cache.olavoyage.internal/__generation';
 const edgeCache = (): Cache | null =>
   typeof caches !== 'undefined' && 'default' in caches ? (caches as unknown as { default: Cache }).default : null;
 
-// Remembered for a few seconds per isolate: every Cache API call counts towards Cloudflare's
-// per-request subrequest limit, and one page can ask for many cached answers.
-let genMemo: { at: number; v: Promise<string> } | null = null;
+// The generation is remembered for a few seconds per isolate (as a plain value, never a pending
+// promise or Response: Cloudflare forbids sharing I/O between requests). Every Cache API call counts
+// towards the per-request subrequest limit, and one page can ask for many cached answers.
+let genMemo: { at: number; v: string } | null = null;
 async function generation(cache: Cache): Promise<string> {
   if (genMemo && Date.now() - genMemo.at < 5000) return genMemo.v;
-  const v = cache.match(GEN_KEY).then((hit) => (hit ? hit.text() : '0'));
+  const hit = await cache.match(GEN_KEY);
+  const v = hit ? await hit.text() : '0';
   genMemo = { at: Date.now(), v };
   return v;
 }
 
-// The same answer asked for twice at once (e.g. the activity list via destinations and activities) loads once.
-const inFlight = new Map<string, Promise<unknown>>();
-
 /** Bump when the shape of cached answers changes, so old copies are ignored. */
-const CACHE_VERSION = 'v22';
+const CACHE_VERSION = 'v23';
 
 export async function cached<T>(name: string, params: Record<string, unknown>, load: () => Promise<T>): Promise<T> {
   const cache = edgeCache();
@@ -36,19 +35,9 @@ export async function cached<T>(name: string, params: Record<string, unknown>, l
       .sort(([a], [b]) => a.localeCompare(b)),
   );
   const key = `https://cache.olavoyage.internal/${CACHE_VERSION}/${gen}/${name}?${qs}`;
-  const pending = inFlight.get(key);
-  if (pending) return pending as Promise<T>;
-  const p = (async () => {
-    const hit = await cache.match(key);
-    if (hit) return hit.json() as Promise<T>;
-    return store(cache, key, await load());
-  })();
-  inFlight.set(key, p);
-  try {
-    return await p;
-  } finally {
-    inFlight.delete(key);
-  }
+  const hit = await cache.match(key);
+  if (hit) return hit.json() as Promise<T>;
+  return store(cache, key, await load());
 }
 
 async function store<T>(cache: Cache, key: string, data: T): Promise<T> {

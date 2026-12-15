@@ -133,7 +133,9 @@ export function staticDefaults(path: string, settings: SettingsMap) {
 
 /** Every catalogue page with its automatic SEO (for the admin panel and the sitemap). */
 export async function catalogPages(env: Env): Promise<SeoItem[]> {
-  const [dests, acts, pkgs, routes] = await Promise.all([seoData.destinations(env), seoData.activities(env), seoData.livePackages(env), seoData.liveRoutes(env)]);
+  // Activities first: destinations are built from the same list, which is then already cached.
+  const [acts, pkgs, routes] = await Promise.all([seoData.activities(env), seoData.livePackages(env), seoData.liveRoutes(env)]);
+  const dests = await seoData.destinations(env);
   return [
     ...dests.map((d) => ({ key: `city:${d.slug}`, kind: 'city' as const, path: `/things-to-do/${d.slug}`, label: `Things to do in ${d.name}`, image: abs(d.heroImage), defaults: cityDefaults(d), priority: '0.9' })),
     ...acts.map((a) => ({ key: `activity:${a.id}`, kind: 'activity' as const, path: `/things-to-do/${a.citySlug}/${a.slug}`, label: a.name, image: abs(a.image), defaults: activityDefaults(a), priority: a.popular ? '0.9' : '0.8' })),
@@ -214,7 +216,9 @@ async function seoFor(path: string, env: Env, cfg: PublicConfig): Promise<Seo> {
   const s = cfg.settings;
 
   if (path === '/') {
-    const [dests, acts, pkgs, routes] = await Promise.all([seoData.destinations(env), seoData.activities(env), seoData.livePackages(env), seoData.liveRoutes(env)]);
+    // Activities first: destinations are built from the same list, which is then already cached.
+  const [acts, pkgs, routes] = await Promise.all([seoData.activities(env), seoData.livePackages(env), seoData.liveRoutes(env)]);
+  const dests = await seoData.destinations(env);
     return {
       ...staticDefaults('/', s),
       pageKey: '/',
