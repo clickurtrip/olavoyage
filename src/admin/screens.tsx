@@ -965,16 +965,16 @@ export function ChatsScreen() {
 }
 
 // ---------- Reviews (guest reviews of products, from My bookings) ----------
-type AdminReview = { id: number; name: string; country?: string; rating: number; title?: string; text: string; travelDate: string; at: string; product?: string; reply?: string; status: string; bookingId: string; kind: string; path: string };
+type AdminReview = { id: string; name: string; country?: string; rating: number; title?: string; text: string; travelDate: string; at: string; product?: string; reply?: string; status: string; bookingId: string; kind: string; path: string };
 
 export function ReviewsScreen() {
   useTitle('Reviews · Ola Voyage admin');
   const [status, setStatus] = useState('');
   const [tick, setTick] = useState(0);
   const { data, error } = useAdmin<AdminReview[]>('reviews_list', { status }, [status, tick]);
-  const [reply, setReply] = useState<Record<number, string>>({});
+  const [reply, setReply] = useState<Record<string, string>>({});
   const [err, setErr] = useState('');
-  const save = async (id: number, p: { status?: string; reply?: string }) => {
+  const save = async (id: string, p: { status?: string; reply?: string }) => {
     setErr('');
     await adminApi('review_save', { id, ...p }).then(() => setTick((t) => t + 1)).catch((e: Error) => setErr(e.message));
   };
@@ -988,7 +988,7 @@ export function ReviewsScreen() {
         <Card key={r.id} title={<span>{'★'.repeat(r.rating)}{'☆'.repeat(5 - r.rating)} · {r.product ?? r.path}</span>} right={<span className="text-xs text-muted">{r.status === 'hidden' ? 'Hidden' : 'Published'}</span>}>
           {r.title && <b className="block">{r.title}</b>}
           <p className="m-0 whitespace-pre-line text-[14px]">{r.text}</p>
-          <p className="mt-2 mb-0 text-xs text-muted">{r.name}{r.country ? ` · ${r.country}` : ''} · travelled {r.travelDate} · posted {fmtDate(r.at)} · booking {r.bookingId} · <a href={r.kind === 'transfer' ? '/transfers' : r.path} target="_blank" rel="noreferrer" className="underline">page</a></p>
+          <p className="mt-2 mb-0 text-xs text-muted">{r.name}{r.country ? ` · ${r.country}` : ''} · travelled {r.travelDate} · posted {r.at} · booking {r.bookingId} · <a href={r.kind === 'transfer' ? '/transfers' : r.path} target="_blank" rel="noreferrer" className="underline">page</a></p>
           <div className="mt-3 flex flex-col gap-2">
             <textarea rows={2} placeholder="Public reply from Ola Voyage (optional)" value={reply[r.id] ?? r.reply ?? ''} onChange={(e) => setReply({ ...reply, [r.id]: e.target.value })} className="rounded-[10px] border-[1.5px] border-line-strong p-2 text-[14px]" />
             <div className="flex gap-2">

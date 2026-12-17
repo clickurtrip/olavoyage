@@ -34,7 +34,7 @@ async function call<T>(endpoint: string, body?: object, method: 'GET' | 'POST' =
 export type GoogleReview = { author: string; authorUrl?: string; photo?: string; rating: number; text: string; when: string; at: string };
 export type GoogleReviews = { name: string; rating: number; count: number; mapsUrl: string; writeUrl: string; reviews: GoogleReview[] } | null;
 
-export type ProductReview = { id: number; name: string; country?: string; rating: number; title?: string; text: string; travelDate: string; at: string; product?: string; reply?: string };
+export type ProductReview = { id: string; name: string; country?: string; rating: number; title?: string; text: string; travelDate: string; at: string; product?: string; reply?: string };
 export type ReviewSummary = { rating: number; count: number; items: ProductReview[] };
 export type ReviewableItem = { bookingId: string; itemId: string; kind: string; title: string; image?: string; date: string; url: string };
 

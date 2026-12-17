@@ -521,7 +521,7 @@ const PRIVATE: Record<string, Handler> = {
   review_submit: async (ctx) => {
     const list = await PRIVATE.bookings_list(ctx);
     const p = ctx.session?.p;
-    const r = await submitReview(ctx.env, ctx.uid!, { name: p?.name, country: p?.city }, isResponse(list) ? [] : (list as Booking[]),
+    const r = await submitReview(ctx.env, { name: p?.name, email: p?.email, country: p?.city }, isResponse(list) ? [] : (list as Booking[]),
       { itemId: str(ctx.params.itemId), rating: Number(ctx.params.rating), title: str(ctx.params.title), text: str(ctx.params.text) });
     return 'error' in r ? error(400, r.error, 'review_invalid') : r;
   },

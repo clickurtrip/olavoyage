@@ -340,7 +340,7 @@ const H: Record<string, H> = {
   },
 
   history_undo: async (c) => {
-    const id = Number(c.params.id);
+    const id = String(c.params.id ?? '');
     const d = db(c.env);
     const h = await d.prepare('SELECT * FROM history WHERE id = ?').bind(id).first<{ kind: string; item: string; before: string | null; after: string | null }>();
     if (!h) throw new Error('Change not found.');
@@ -375,7 +375,7 @@ const H: Record<string, H> = {
 
   reviews_list: async (c) => adminReviews(c.env, String(c.params.status ?? '') || undefined),
   review_save: async (c) => {
-    const id = Number(c.params.id);
+    const id = String(c.params.id ?? '');
     const r = await adminReviewSave(c.env, { id, status: c.params.status as string | undefined, reply: c.params.reply as string | undefined });
     await addHistory(c.env, c.me.e, 'review', String(id), `Review ${id}: ${c.params.status ?? 'reply'}`, null, null).catch(() => {});
     return r;

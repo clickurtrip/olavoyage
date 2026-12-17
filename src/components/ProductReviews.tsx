@@ -12,7 +12,7 @@ export function Stars({ n, size = 16 }: { n: number; size?: number }) {
   );
 }
 
-const month = (d: string) => { try { return new Date(d).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }); } catch { return d; } };
+const month = (d: string) => (/^\d{4}-\d{2}/.test(d) ? new Date(d).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) : d);
 
 export function ProductReviews({ kind, url }: { kind: 'activity' | 'transfer' | 'package'; url?: string }) {
   const { pathname } = useLocation();
