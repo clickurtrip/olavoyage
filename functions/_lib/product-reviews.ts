@@ -44,7 +44,10 @@ const monthOf = (d: string) => {
 };
 
 async function listBubble(env: Env, p: { product_id?: string; status?: string }): Promise<BubbleReview[]> {
-  const r = await callBubble<{ reviews?: BubbleReview[] }>(env, 'ov_reviews_list', p);
+  const r = await callBubble<{ reviews?: BubbleReview[] }>(env, 'ov_reviews_list', p).catch((e: Error) => {
+    if (/not found/i.test(e.message)) throw new Error('Reviews are not switched on in ClickUrTrip yet: deploy Bubble (ov_reviews_list) to live.');
+    throw e;
+  });
   return Array.isArray(r?.reviews) ? r.reviews : [];
 }
 
