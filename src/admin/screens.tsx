@@ -963,3 +963,41 @@ export function ChatsScreen() {
     </>
   );
 }
+
+// ---------- Reviews (guest reviews of products, from My bookings) ----------
+type AdminReview = { id: number; name: string; country?: string; rating: number; title?: string; text: string; travelDate: string; at: string; product?: string; reply?: string; status: string; bookingId: string; kind: string; path: string };
+
+export function ReviewsScreen() {
+  useTitle('Reviews · Ola Voyage admin');
+  const [status, setStatus] = useState('');
+  const [tick, setTick] = useState(0);
+  const { data, error } = useAdmin<AdminReview[]>('reviews_list', { status }, [status, tick]);
+  const [reply, setReply] = useState<Record<number, string>>({});
+  const [err, setErr] = useState('');
+  const save = async (id: number, p: { status?: string; reply?: string }) => {
+    setErr('');
+    await adminApi('review_save', { id, ...p }).then(() => setTick((t) => t + 1)).catch((e: Error) => setErr(e.message));
+  };
+  if (error) return <Err msg={error} />;
+  return (
+    <>
+      <H1 right={<select value={status} onChange={(e) => setStatus(e.target.value)} className="rounded-[10px] border-[1.5px] border-line-strong bg-white px-3 py-2 text-[14px]"><option value="">All</option><option value="published">Published</option><option value="hidden">Hidden</option></select>}>Reviews</H1>
+      <p className="m-0 text-sm text-muted">Reviews from guests who booked (posted from My bookings after the trip). They show on the product page at once. Hide one only if it breaks the rules (abuse, personal data, not about the trip); hiding honest bad reviews misleads guests.</p>
+      {err && <Err msg={err} />}
+      {!data ? <Loading /> : data.length === 0 ? <Card><p className="m-0 text-sm text-muted">No reviews yet.</p></Card> : data.map((r) => (
+        <Card key={r.id} title={<span>{'★'.repeat(r.rating)}{'☆'.repeat(5 - r.rating)} · {r.product ?? r.path}</span>} right={<span className="text-xs text-muted">{r.status === 'hidden' ? 'Hidden' : 'Published'}</span>}>
+          {r.title && <b className="block">{r.title}</b>}
+          <p className="m-0 whitespace-pre-line text-[14px]">{r.text}</p>
+          <p className="mt-2 mb-0 text-xs text-muted">{r.name}{r.country ? ` · ${r.country}` : ''} · travelled {r.travelDate} · posted {fmtDate(r.at)} · booking {r.bookingId} · <a href={r.kind === 'transfer' ? '/transfers' : r.path} target="_blank" rel="noreferrer" className="underline">page</a></p>
+          <div className="mt-3 flex flex-col gap-2">
+            <textarea rows={2} placeholder="Public reply from Ola Voyage (optional)" value={reply[r.id] ?? r.reply ?? ''} onChange={(e) => setReply({ ...reply, [r.id]: e.target.value })} className="rounded-[10px] border-[1.5px] border-line-strong p-2 text-[14px]" />
+            <div className="flex gap-2">
+              <button type="button" onClick={() => void save(r.id, { reply: reply[r.id] ?? r.reply ?? '' })} className="rounded-[10px] bg-char px-3 py-1.5 text-[13px] font-semibold text-white">Save reply</button>
+              <button type="button" onClick={() => void save(r.id, { status: r.status === 'hidden' ? 'published' : 'hidden' })} className="rounded-[10px] border-[1.5px] border-line-strong px-3 py-1.5 text-[13px] font-semibold">{r.status === 'hidden' ? 'Show again' : 'Hide'}</button>
+            </div>
+          </div>
+        </Card>
+      ))}
+    </>
+  );
+}

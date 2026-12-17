@@ -120,7 +120,7 @@ export async function liveBookingCreate(
     if (!r?.lineId) return { error: "We couldn't add every item to your booking. Please try again." };
     n += 1;
     items.push({
-      id: `${created.fileNo}-${n}`, kind: 'activity', title: i.title, image: i.image, date: i.date, time: i.time,
+      id: `${created.fileNo}-${n}`, kind: 'activity', title: i.title, url: i.url, image: i.image, date: i.date, time: i.time,
       summary: [i.optionName, i.transferName, [`${b.adults} adult${b.adults > 1 ? 's' : ''}`, b.children ? `${b.children} child${b.children > 1 ? 'ren' : ''}` : ''].filter(Boolean).join(', ')].filter(Boolean).join(' · '),
       status: 'confirmed', price: { amount: r2(r.sell ?? total), currency: 'AED' },
     });
@@ -152,7 +152,7 @@ export async function liveBookingCreate(
     n += 1;
     const { adults, children } = i.pax;
     items.push({
-      id: `${created.fileNo}-${n}`, kind: 'transfer', title: i.title, image: i.image, date: i.date, time: i.time,
+      id: `${created.fileNo}-${n}`, kind: 'transfer', title: i.title, url: i.url, image: i.image, date: i.date, time: i.time,
       summary: [i.fromName && i.toName ? `${i.fromName} → ${i.toName}` : '', i.returnDate ? `Return ${i.returnDate}` : '',
         [`${adults} adult${adults > 1 ? 's' : ''}`, children ? `${children} child${children > 1 ? 'ren' : ''}` : ''].filter(Boolean).join(', ')].filter(Boolean).join(' · '),
       status: 'confirmed', price: { amount: r2(sells.reduce((s, x) => s + x, 0) || total), currency: 'AED' },
@@ -204,7 +204,7 @@ async function packageBookingCreate(
   const booking: Booking = {
     id: created.fileNo, createdAt: now(), status: 'pending_payment', firstDate: i.date, lastDate: end,
     items: [{
-      id: `${created.fileNo}-1`, kind: 'package', title: i.title, image: i.image, date: i.date,
+      id: `${created.fileNo}-1`, kind: 'package', title: i.title, url: i.url, image: i.image, date: i.date,
       summary: [i.optionName, `${rooms.rooms} room${rooms.rooms > 1 ? 's' : ''}`, `${rooms.adults} adult${rooms.adults > 1 ? 's' : ''}`, children ? `${children} child${children > 1 ? 'ren' : ''}` : ''].filter(Boolean).join(' · '),
       status: 'on_request', price: { amount: q.total, currency: 'AED' },
     }],

@@ -237,3 +237,10 @@ When a request arrives (email to bookings@olavoyage.ae plus the PQ query), price
 - The profile is found by name ("Ola Voyage Tourism Dubai", or Cloudflare variable `GOOGLE_PLACE_QUERY`); set variable `GOOGLE_PLACE_ID` to pin it exactly. Only a result whose name contains "Ola Voyage" is accepted.
 - Shown as a footer badge and a "What our guests say" block on the home page, with a "Write a review" link. Hidden when Google has no profile/reviews. No review stars in structured data (Google ignores self-published business reviews).
 - The Google Cloud key must have **Places API (New)** enabled (it already is for pickup hotel search).
+
+## Guest reviews and trust cards (17 Dec)
+- Table `reviews` in D1 (ADMIN_DB), created automatically. One review per booked item, only after the travel date, only by the guest who booked (checked against their bookings). New bookings now keep the product page (`url`) on each item; bookings made before 17 Dec have no page link, so they can't be reviewed online.
+- Public `/api/reviews?kind=&url=` (rating, count, latest 30). Logged-in `/api/reviews_pending`, `/api/review_submit`.
+- Shown on every activity page, package page and the transfers page (all transfer reviews together). Guests write them in My bookings → "Rate your trip"; after posting they're invited to also review on Google (offered to everyone, never only to happy guests).
+- Admin → Reviews: hide/show and public reply.
+- Trust cards (10+ years, direct with suppliers, own team, secure all-in prices, 24/7 help, real reviews) on home, activity, package and transfers pages: `src/components/Trust.tsx`.

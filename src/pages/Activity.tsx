@@ -7,6 +7,8 @@ import { isGetThere } from '@/components/GetThere';
 import { minPaxFor, modeFor, optionPrice } from '@/lib/activityPrice';
 import { Layout } from '@/components/Layout';
 import { Counter, GuestsField, MonthCalendar } from '@/components/Pickers';
+import { ProductReviews } from '@/components/ProductReviews';
+import { TrustCards } from '@/components/Trust';
 import { Btn, Crumbs, ErrorBox, Pill, Price, Rating, SectionHead, Skeleton } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useCart } from '@/lib/cart';
@@ -376,6 +378,8 @@ export default function Activity() {
                   <Accordion title="Cancellation policy"><p>{a.cancellation}</p></Accordion>
                   {a.faqs.length > 0 && <Accordion title="Frequently asked questions"><div className="flex flex-col gap-3">{a.faqs.map((f) => <div key={f.q}><b className="block text-ink">{f.q}</b><p>{f.a}</p></div>)}</div></Accordion>}
                 </section>
+                <ProductReviews kind="activity" url={`/things-to-do/${a.citySlug}/${a.slug}`} />
+                <section className="py-6"><h2 className="mb-4 text-[21px] font-extrabold">Why book with Ola Voyage</h2><TrustCards compact /></section>
               </div>
               <div ref={bookRef} className="scroll-mt-[140px]">{choice && <BookingCard a={a} choice={choice} setPax={(pax) => update({ pax })} onChangeOption={() => optionsRef.current?.scrollIntoView({ behavior: 'smooth' })} />}</div>
             </div>

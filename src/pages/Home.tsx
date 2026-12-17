@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, Briefcase, Hourglass, Lock, MessageCircle, Phone, Plane, RotateCcw, ShieldCheck, Smartphone, Ticket, Users, Zap } from 'lucide-react';
+import { ArrowRight, Briefcase, Hourglass, Lock, MessageCircle, Plane, RotateCcw, ShieldCheck, Ticket, Users, Zap } from 'lucide-react';
 import type { TransferResult } from '@shared/types';
 import { ActivityCard, PackageCard } from '@/components/Cards';
 import { Layout } from '@/components/Layout';
@@ -9,6 +9,7 @@ import { api } from '@/lib/api';
 import { addDaysIso, img } from '@/lib/utils';
 import { useAsync, useTitle } from '@/lib/useAsync';
 import { GoogleReviewsSection } from '@/components/GoogleReviews';
+import { TrustCards } from '@/components/Trust';
 
 export default function Home() {
   useTitle('Ola Voyage · Tours, transfers and holidays in the UAE and Kenya');
@@ -134,23 +135,7 @@ export default function Home() {
 
       <section className="py-11"><div className="wrap">
         <SectionHead title="Why travellers book with Ola Voyage" />
-        <div className="grid grid-cols-1 gap-4 rounded-[20px] bg-soft p-4 sm:grid-cols-2 lg:grid-cols-4">
-          {[
-            [ShieldCheck, 'We run the trips', 'Our own drivers, guides and desks in Dubai and Nairobi.'],
-            [Ticket, 'One price, all in', 'Taxes and fees shown up front. What you see is what you pay.'],
-            [Smartphone, 'Everything on your phone', 'Vouchers, driver details and updates in one place.'],
-            [Phone, 'Help that answers', 'Chat with us or email any time.'],
-          ].map(([I, t, s]) => {
-            const Icon = I as typeof Zap;
-            return (
-              <div key={t as string} className="flex flex-col gap-2 rounded-2xl bg-white p-5">
-                <span className="grid size-11 place-items-center rounded-xl bg-lime-soft text-lime-d"><Icon className="size-5" /></span>
-                <b className="font-display text-base font-bold">{t as string}</b>
-                <p className="text-sm text-muted">{s as string}</p>
-              </div>
-            );
-          })}
-        </div>
+        <TrustCards />
       </div></section>
     </Layout>
   );

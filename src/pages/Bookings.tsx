@@ -4,6 +4,7 @@ import { Car, CircleCheck, Clock, Download, LogOut, MapPin, MessageCircle, Phone
 import type { Booking, BookingItem, User } from '@shared/types';
 import { Layout } from '@/components/Layout';
 import { OtpLogin } from '@/components/OtpLogin';
+import { ReviewPrompt } from '@/components/ReviewPrompt';
 import { Btn, ErrorBox, Pill, Price, Skeleton, btnClass } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { BUSINESS } from '@/lib/business';
@@ -68,6 +69,7 @@ export function BookingsList() {
           <div className="rounded-[20px] bg-white p-6"><OtpLogin title="Log in to see your bookings" sub="Use the email you booked with. We'll send you a 6-digit code." onDone={setMe} /></div>
         ) : (
           <>
+            <ReviewPrompt />
             <div className="mb-4 flex gap-2">
               {(['upcoming', 'past', 'cancelled'] as const).map((t) => (
                 <button key={t} type="button" onClick={() => setTab(t)} className={cn('h-10 rounded-full px-4 text-sm font-semibold capitalize', tab === t ? 'bg-char text-white' : 'bg-white text-ink2')}>{t}</button>

@@ -25,6 +25,7 @@ import { packageData, packageRequest, toCard } from './live-packages';
 import { packageQuote } from './package-pricing';
 import { liveTransferPlaces, liveTransferRoutes, liveTransferSearch, livePriceTransfer, transferData } from './live-transfers';
 import { googleReviews } from './reviews';
+import { reviewable, reviewsFor, submitReview } from './product-reviews';
 import { checkPickups, livePickupLocations, placeResolve, placeSearch } from './pickup';
 import { isBookingRef, liveBookingCreate, liveBookingDetail, liveBookingsList, livePaymentLink, livePaymentVerify } from './live-booking';
 
@@ -158,6 +159,8 @@ const PUBLIC_CACHED: Record<string, Handler> = {
   pickup_locations: async ({ env, mock: m }) => (m ? mock.pickupLocations() : livePickupLocations(env)),
   /** Google rating and latest reviews (null when not available: the site hides the block). */
   google_reviews: async ({ env }) => googleReviews(env),
+  /** Guest reviews of one product page (kind + page path). */
+  reviews: async ({ env, params }) => reviewsFor(env, str(params.kind), str(params.url)),
   rates: async ({ env, mock: m }) => cached('rates', {}, async () => (m ? mock.rates() : callBubble(env, 'ov_rates', {}))),
 };
 
@@ -509,6 +512,19 @@ const PRIVATE: Record<string, Handler> = {
 
   bookings_list: async ({ env, uid, session, mock: m }) =>
     bookingLive(env) ? liveBookingsList(env, uid!) : m ? withMockBookings(env, uid!, () => mock.bookingsList(uid!)) : listOf<Booking>(await callBubble(env, 'ov_bookings_list', { email: session?.p?.email ?? '' }), 'bookings'),
+
+  /** Past booked items the guest can still review. */
+  reviews_pending: async (ctx) => {
+    const list = await PRIVATE.bookings_list(ctx);
+    return isResponse(list) ? [] : reviewable(ctx.env, list as Booking[]);
+  },
+  review_submit: async (ctx) => {
+    const list = await PRIVATE.bookings_list(ctx);
+    const p = ctx.session?.p;
+    const r = await submitReview(ctx.env, ctx.uid!, { name: p?.name, country: p?.city }, isResponse(list) ? [] : (list as Booking[]),
+      { itemId: str(ctx.params.itemId), rating: Number(ctx.params.rating), title: str(ctx.params.title), text: str(ctx.params.text) });
+    return 'error' in r ? error(400, r.error, 'review_invalid') : r;
+  },
 
   booking_detail: async ({ env, uid, params, session, mock: m }) => {
     const id = str(params.id);

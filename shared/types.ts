@@ -453,6 +453,8 @@ export type BookingItem = {
   freeCancelUntil?: string;
   /** Where the service happens: times are shown in its local time. */
   country?: CountryCode;
+  /** Product page (for reviews). */
+  url?: string;
 };
 
 export type Booking = {

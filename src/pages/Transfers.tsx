@@ -1,3 +1,5 @@
+import { ProductReviews } from '@/components/ProductReviews';
+import { TrustCards } from '@/components/Trust';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Briefcase, Car, Check, Clock, Hourglass, MessageCircle, Plane, Presentation, RotateCcw, Users } from 'lucide-react';
@@ -191,7 +193,9 @@ export default function Transfers() {
             ))}
           </div>
         </section>
-        <section className="pb-12">
+        <section className="pb-4"><SectionHead title="Why book your transfer with Ola Voyage" /><TrustCards /></section>
+        <ProductReviews kind="transfer" url="/transfers" />
+        <section className="py-12">
           <SectionHead title="Popular transfers" />
           {routes.loading && !routes.data ? <div className="grid grid-cols-1 gap-3 md:grid-cols-3">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-[70px]" />)}</div> : (
             <div className="flex flex-col gap-6">

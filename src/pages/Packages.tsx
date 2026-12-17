@@ -1,3 +1,5 @@
+import { ProductReviews } from '@/components/ProductReviews';
+import { TrustCards } from '@/components/Trust';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { BedDouble, Car, Check, MapPin, MessageCircle, PawPrint, Plane, Ticket, Utensils, X } from 'lucide-react';
@@ -354,6 +356,8 @@ export function PackagePage() {
                   <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm text-ink2">{p.policies.map((x) => <li key={x}>{x}</li>)}</ul>
                   {p.faqs.map((f) => <Accordion key={f.q} title={f.q}><p>{f.a}</p></Accordion>)}
                 </section>
+                <div className="border-t border-line"><ProductReviews kind="package" url={`/holiday-packages/${p.slug}`} /></div>
+                <section className="py-6"><h2 className="mb-4 text-[21px] font-extrabold">Why book with Ola Voyage</h2><TrustCards compact /></section>
               </div>
               <PackageBooking p={p} />
             </div>

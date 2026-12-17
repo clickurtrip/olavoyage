@@ -18,6 +18,7 @@ import { error, json, readParams } from '../http';
 import { sendMail } from '../mailer';
 import { canSend, clearChallengeCookie, createChallenge, verifyChallenge } from '../otp';
 import { b64url, fromB64url, readCookie, sign, verifySig } from '../session';
+import { adminReviews, adminReviewSave } from '../product-reviews';
 import { addHistory, db, dropSnapshot, ensureSchema, getPageOverrides, getSettings } from './store';
 import { staticDefaults, type SeoItem } from '../seo';
 
@@ -370,6 +371,14 @@ const H: Record<string, H> = {
       d.prepare('SELECT id, at, kind, name, company, email, phone, country, details FROM chat_enquiries WHERE at >= ? ORDER BY id DESC LIMIT 300').bind(since).all(),
     ]);
     return { log: log.results, enquiries: enq.results };
+  },
+
+  reviews_list: async (c) => adminReviews(c.env, String(c.params.status ?? '') || undefined),
+  review_save: async (c) => {
+    const id = Number(c.params.id);
+    const r = await adminReviewSave(c.env, { id, status: c.params.status as string | undefined, reply: c.params.reply as string | undefined });
+    await addHistory(c.env, c.me.e, 'review', String(id), `Review ${id}: ${c.params.status ?? 'reply'}`, null, null).catch(() => {});
+    return r;
   },
 
   leads_list: async (c) => {
