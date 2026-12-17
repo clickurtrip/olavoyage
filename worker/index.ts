@@ -7,6 +7,7 @@ import { handleAdmin, serveMedia } from '../functions/_lib/admin/api';
 import { handle } from '../functions/_lib/router';
 import { purgeAll } from '../functions/_lib/cache';
 import { refreshPackageFromPrices } from '../functions/_lib/live-packages';
+import { sendReviewRequests } from '../functions/_lib/review-requests';
 import { useMock } from '../functions/_lib/env';
 import { cleanSlug } from '../functions/_lib/live-activities';
 import { catalogPages, llmsTxt, redirectFor, robotsTxt, sitemapImagesXml, sitemapPagesXml, sitemapXml, withSeo } from '../functions/_lib/seo';
@@ -53,6 +54,11 @@ export default {
           if (r.updated) await purgeAll();
         })
         .catch((e) => console.error('package from prices failed', e)),
+    );
+    ctx.waitUntil(
+      sendReviewRequests(env)
+        .then((r) => console.log('review requests', r))
+        .catch((e) => console.error('review requests failed', e)),
     );
   },
 } satisfies ExportedHandler<WorkerEnv>;

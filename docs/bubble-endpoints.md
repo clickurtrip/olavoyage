@@ -244,3 +244,9 @@ When a request arrives (email to bookings@olavoyage.ae plus the PQ query), price
 - Shown on every activity page, package page and the transfers page (all transfer reviews together). Guests write them in My bookings → "Rate your trip"; after posting they're invited to also review on Google (offered to everyone, never only to happy guests).
 - Admin → Reviews: hide/show and public reply.
 - Trust cards (10+ years, direct with suppliers, own team, secure all-in prices, 24/7 help, real reviews) on home, activity, package and transfers pages: `src/components/Trust.tsx`.
+
+## Reviews stored in ClickUrTrip (17 Dec)
+- Website reviews are saved in ClickUrTrip's Review table (Source = olavoyage_ae, status "approved" at once).
+- New Bubble workflows: `ov_review_create` (one review), `ov_reviews_list` (filter by product_id = page path, or "transfers", and status). Moderation reuses `vc_review_update` (status approved/hidden, reply).
+- The site's D1 keeps only `reviewed_items` (which booked items were already reviewed) and `review_requests` (which bookings got the after-trip email).
+- Daily cron (03:17 Dubai) emails "How was your trip?" once per booking, 1–3 days after the last trip date, to every guest.

@@ -114,3 +114,15 @@ ${items}
 <p style="font-size:12px;color:#78817C;margin-top:14px">Guest vouchers: ${SITE}/bookings/${encodeURIComponent(b.id)}/voucher (the guest must be logged in). Change who gets these alerts in Admin → Global settings → Company details.</p>
 </div>`;
 }
+
+/** Sent once, the day after the trip: asks every guest (good or bad trip) to review, on our site and on Google. */
+export function reviewRequestEmail(b: Booking, titles: string[], googleUrl?: string) {
+  const name = b.lead?.name?.split(' ')[0];
+  const list = titles.map((t) => `<li style="margin:4px 0">${esc(t)}</li>`).join('');
+  return shell(`<tr><td style="font-size:16px;line-height:1.6;padding-bottom:8px">${name ? `Hi ${esc(name)},` : 'Hi,'}</td></tr>
+<tr><td style="font-size:22px;font-weight:800;padding-bottom:6px">How was your trip?</td></tr>
+<tr><td style="font-size:14px;line-height:1.6;color:#4B5450;padding-bottom:8px">We hope you enjoyed it. Whether it went well or not, an honest review takes a minute and helps other travellers choose. It also tells our team what to keep and what to fix.</td></tr>
+<tr><td style="font-size:14px;line-height:1.6"><ul style="margin:0 0 8px;padding-left:20px">${list}</ul></td></tr>
+<tr><td style="padding-top:16px"><a href="${SITE}/bookings" style="display:inline-block;background:${GREEN};color:#1F2500;font-weight:700;text-decoration:none;padding:13px 22px;border-radius:12px">Rate your trip</a>${googleUrl ? ` &nbsp; <a href="${esc(googleUrl)}" style="color:#1F2500;font-weight:700">Review us on Google</a>` : ''}</td></tr>
+<tr><td style="font-size:13px;line-height:1.6;color:#4B5450;padding-top:20px">Booking ${esc(b.id)}. Something not right? Reply to this email and we will help.</td></tr>`);
+}
