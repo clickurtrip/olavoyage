@@ -231,3 +231,9 @@ Packages are **request to book**: the site shows the "from" price, the guest sen
 
 What staff do: build the package in the package builder, set Status = Published, tick **OV Online**, fill Starting Rate, Rate Valid Till, cover image, itinerary and inclusions.
 When a request arrives (email to bookings@olavoyage.ae plus the PQ query), price it, then send the guest the Nomod payment link.
+
+## Google reviews (17 Dec)
+- `/api/google_reviews` (Worker only, no Bubble): rating, review count and up to 5 latest reviews of the Ola Voyage Google Business Profile, from Google Places API (new), using the existing `GOOGLE_MAPS_API_KEY`. Cached 12 h (1 h when not found), so at most ~2 Google calls a day.
+- The profile is found by name ("Ola Voyage Tourism Dubai", or Cloudflare variable `GOOGLE_PLACE_QUERY`); set variable `GOOGLE_PLACE_ID` to pin it exactly. Only a result whose name contains "Ola Voyage" is accepted.
+- Shown as a footer badge and a "What our guests say" block on the home page, with a "Write a review" link. Hidden when Google has no profile/reviews. No review stars in structured data (Google ignores self-published business reviews).
+- The Google Cloud key must have **Places API (New)** enabled (it already is for pickup hotel search).

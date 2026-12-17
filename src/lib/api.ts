@@ -31,7 +31,11 @@ async function call<T>(endpoint: string, body?: object, method: 'GET' | 'POST' =
   return data as T;
 }
 
+export type GoogleReview = { author: string; authorUrl?: string; photo?: string; rating: number; text: string; when: string; at: string };
+export type GoogleReviews = { name: string; rating: number; count: number; mapsUrl: string; writeUrl: string; reviews: GoogleReview[] } | null;
+
 export const api = {
+  googleReviews: () => call<GoogleReviews>('google_reviews'),
   destinations: () => call<Destination[]>('destinations'),
   categories: () => call<Category[]>('categories'),
   activities: (p: { city?: string; category?: string; country?: string } = {}) => call<ActivityCard[]>('activities', p, 'GET'),

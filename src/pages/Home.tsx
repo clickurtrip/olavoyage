@@ -8,6 +8,7 @@ import { Pill, Price, SectionHead, Skeleton, btnClass } from '@/components/ui';
 import { api } from '@/lib/api';
 import { addDaysIso, img } from '@/lib/utils';
 import { useAsync, useTitle } from '@/lib/useAsync';
+import { GoogleReviewsSection } from '@/components/GoogleReviews';
 
 export default function Home() {
   useTitle('Ola Voyage · Tours, transfers and holidays in the UAE and Kenya');
@@ -128,6 +129,8 @@ export default function Home() {
           {pkgs.loading && !pkgs.data ? Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-[380px]" />) : (pkgs.data ?? []).slice(0, 3).map((p) => <PackageCard key={p.id} p={p} />)}
         </div>
       </div></section>
+
+      <GoogleReviewsSection />
 
       <section className="py-11"><div className="wrap">
         <SectionHead title="Why travellers book with Ola Voyage" />

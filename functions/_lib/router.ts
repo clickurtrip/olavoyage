@@ -24,6 +24,7 @@ import { chat } from './chat';
 import { packageData, packageRequest, toCard } from './live-packages';
 import { packageQuote } from './package-pricing';
 import { liveTransferPlaces, liveTransferRoutes, liveTransferSearch, livePriceTransfer, transferData } from './live-transfers';
+import { googleReviews } from './reviews';
 import { checkPickups, livePickupLocations, placeResolve, placeSearch } from './pickup';
 import { isBookingRef, liveBookingCreate, liveBookingDetail, liveBookingsList, livePaymentLink, livePaymentVerify } from './live-booking';
 
@@ -155,6 +156,8 @@ const PUBLIC_CACHED: Record<string, Handler> = {
   packages: async ({ env, params }) => loadPackages(env, { country: str(params.country) }),
   package: async ({ env, params }) => (await loadPackage(env, str(params.slug))) ?? error(404, "We couldn't find that package.", 'not_found'),
   pickup_locations: async ({ env, mock: m }) => (m ? mock.pickupLocations() : livePickupLocations(env)),
+  /** Google rating and latest reviews (null when not available: the site hides the block). */
+  google_reviews: async ({ env }) => googleReviews(env),
   rates: async ({ env, mock: m }) => cached('rates', {}, async () => (m ? mock.rates() : callBubble(env, 'ov_rates', {}))),
 };
 

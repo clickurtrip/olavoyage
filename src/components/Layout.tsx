@@ -1,3 +1,4 @@
+import { GoogleRatingBadge } from './GoogleReviews';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ChatWidget } from './ChatWidget';
 import { Link, NavLink, useLocation } from 'react-router-dom';
@@ -105,6 +106,7 @@ export function SiteFooter() {
             <div className="flex flex-wrap gap-2">
               {['Visa', 'Mastercard', 'Apple Pay', 'Google Pay', 'Secured by Nomod'].map((x) => <span key={x} className="rounded-lg bg-[#232a26] px-2.5 py-1.5 text-xs font-semibold text-[#dde3df]">{x}</span>)}
             </div>
+            <GoogleRatingBadge />
             <SocialLinks />
           </div>
           {([
