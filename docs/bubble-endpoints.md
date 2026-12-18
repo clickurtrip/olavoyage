@@ -266,3 +266,7 @@ Rule per booked line: B2B price = cost × (1 + B2B markup: activities 0%, transf
 | `ov_transfer_data` | — | rates now also return cost: `cu` unit, `ca` adult, `cc` child |
 
 Site: cart preview (`cart_price`), booking (`live-booking.ts` → `applyPartner`), D1 `partner_sales`, partner area `/partner` (OTP login with the partner's ClickUrTrip email), Admin → Partners (owner marks earned sales paid out). Commission counts as earned once the booking is paid and its last date has passed.
+
+### Referral commission fixes in ClickUrTrip (18 Dec, test)
+- Online-Booking-Confirm step `cpeId` (add file to the Referrer's Referral Bookings): condition was inverted ("Referrer is empty"); now "Referrer is not empty".
+- Cancel-Confirmed-File (`cogAE`) now reverses a file's **pending** referral commission: journals marked reversed (`cqOxi`), file Agent's Commission set to 0 (`cqOxk`), referral Transactions (Rewards/Bonus, voucher = file no.) set to status Reversed (`cqOxj`). Commission already paid out (status Completed) is left alone for accounts to handle.
