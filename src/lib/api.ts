@@ -1,7 +1,7 @@
 // Typed client for the site's own /api (Cloudflare Worker). The browser never calls Bubble.
 import type {
   ActivityCard, ActivityDetail, ActivityQuote, Booking, CartItem, CartPrice, Category, Destination, GuestDetails, PackageCard,
-  PackageDetail, PackageQuote, PickupLocations, Place, PlaceMatch, PlaceSuggestion, Rates, TransferResult, TransferRoute, TransferSearch, User,
+  PackageDetail, PackageQuote, PartnerMe, PickupLocations, Place, PlaceMatch, PlaceSuggestion, Rates, TransferResult, TransferRoute, TransferSearch, User,
 } from '@shared/types';
 import { getAttribution } from './attribution';
 
@@ -70,8 +70,11 @@ export const api = {
   waFinish: (email: string, code: string, name: string) => call<{ user: User }>('wa_finish', { email, code, name }),
   logout: () => call<{ ok: boolean }>('logout', {}),
   me: () => call<User>('me'),
-  createBooking: (items: CartItem[], guest: GuestDetails, coupon?: string) =>
-    call<{ booking: Booking }>('booking_create', { items, guest, coupon, attribution: getAttribution() }),
+  createBooking: (items: CartItem[], guest: GuestDetails, coupon?: string, via?: 'link' | 'code') =>
+    call<{ booking: Booking }>('booking_create', { items, guest, coupon, via, attribution: getAttribution() }),
+  partnerResolve: (link: string) => call<{ code: string; name: string }>('partner_resolve', { link }),
+  partnerMe: () => call<PartnerMe>('partner_me', {}),
+  partnerShare: (share: number) => call<{ ok: boolean; share: number }>('partner_share', { share }),
   paymentLink: (bookingId: string) => call<{ url?: string; paid?: boolean }>('payment_link_create', { bookingId }),
   verifyPayment: (bookingId: string) => call<{ paid: boolean; status: Booking['status']; booking?: Booking }>('payment_verify', { bookingId }),
   bookings: () => call<Booking[]>('bookings_list'),

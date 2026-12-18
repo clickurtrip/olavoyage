@@ -19,6 +19,7 @@ import { sendMail } from '../mailer';
 import { canSend, clearChallengeCookie, createChallenge, verifyChallenge } from '../otp';
 import { b64url, fromB64url, readCookie, sign, verifySig } from '../session';
 import { adminReviews, adminReviewSave } from '../product-reviews';
+import { listSales, markPaidOut, totals } from '../partners';
 import { addHistory, db, dropSnapshot, ensureSchema, getPageOverrides, getSettings } from './store';
 import { staticDefaults, type SeoItem } from '../seo';
 
@@ -214,7 +215,7 @@ async function pageRows(c: Ctx): Promise<(PageRow & { focus: string })[]> {
 // ---------- Handlers ----------
 
 type H = (c: Ctx) => Promise<unknown>;
-const OWNER_ONLY = new Set(['users_list', 'user_save', 'user_delete', 'live_setup']);
+const OWNER_ONLY = new Set(['partner_payout', 'users_list', 'user_save', 'user_delete', 'live_setup']);
 
 const H: Record<string, H> = {
   me: async ({ me }) => ({ email: me.e, role: me.r }),
@@ -379,6 +380,20 @@ const H: Record<string, H> = {
     const r = await adminReviewSave(c.env, { id, status: c.params.status as string | undefined, reply: c.params.reply as string | undefined });
     await addHistory(c.env, c.me.e, 'review', String(id), `Review ${id}: ${c.params.status ?? 'reply'}`, null, null).catch(() => {});
     return r;
+  },
+
+  /** BnB partner sales: commission is earned once the trip is over; mark it paid out after paying the partner. */
+  partner_sales: async (c) => {
+    const sales = await listSales(c.env);
+    return { sales, totals: totals(sales) };
+  },
+  partner_payout: async (c) => {
+    const ids = Array.isArray(c.params.bookingIds) ? (c.params.bookingIds as unknown[]).map(String).slice(0, 200) : [];
+    const ref = str(c.params.ref, 120);
+    if (!ref) throw new Error('Enter the payment reference.');
+    const n = await markPaidOut(c.env, ids, ref);
+    await addHistory(c.env, c.me.e, 'partner', ids.join(',').slice(0, 200), `Marked ${n} partner sale(s) paid out (${ref})`, null, null).catch(() => {});
+    return { ok: true, count: n };
   },
 
   leads_list: async (c) => {

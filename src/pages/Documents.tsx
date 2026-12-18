@@ -122,6 +122,7 @@ export function InvoiceDoc() {
           </tbody>
         </table>
         <div className="mt-4 ml-auto w-full max-w-[300px] text-[13.5px]">
+          {b.discount && <div className="flex justify-between py-1"><span>Partner discount{b.partner ? ` (${b.partner.code})` : ''}</span><span>− {money(b.discount.amount, cur)}</span></div>}
           {vat > 0 && <>
             <div className="flex justify-between py-1"><span>Amount excl. VAT</span><span>{money(total - vat, cur)}</span></div>
             <div className="flex justify-between py-1"><span>VAT 5%</span><span>{money(vat, cur)}</span></div>

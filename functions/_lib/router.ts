@@ -23,7 +23,8 @@ import { saveLead } from './admin/store';
 import { chat } from './chat';
 import { packageData, packageRequest, toCard } from './live-packages';
 import { packageQuote } from './package-pricing';
-import { liveTransferPlaces, liveTransferRoutes, liveTransferSearch, livePriceTransfer, transferData } from './live-transfers';
+import { liveTransferPlaces, liveTransferRoutes, liveTransferSearch, livePriceTransfer, transferData, transferLegs } from './live-transfers';
+import { activityCostEstimate, findPartner, listSales, partnerByEmail, partnerCartPrice, partnerUrl, totals } from './partners';
 import { googleReviews } from './reviews';
 import { reviewable, reviewsFor, submitReview } from './product-reviews';
 import { checkPickups, livePickupLocations, placeResolve, placeSearch } from './pickup';
@@ -74,6 +75,21 @@ async function preprice(env: Env, items: CartItem[]) {
     countries.set(i.key, await liveCountryOf(env, i.refId));
   }
   return { pre, countries };
+}
+
+/** Today's ClickUrTrip cost of a cart line (for the partner discount preview; 0 = unknown, so no discount). */
+async function itemCost(env: Env, i: CartItem, sell: number): Promise<number> {
+  if (i.kind === 'activity') return activitiesLive(env) ? activityCostEstimate(sell) : 0;
+  if (i.kind === 'transfer') {
+    const t = await liveTransfers(env);
+    const r = t ? await transferLegs(env, t, i) : null;
+    return r && 'legs' in r ? r.legs.reduce((a, l) => a + l.cost, 0) : 0;
+  }
+  if (i.kind === 'package' && (await isLivePackage(env, i.refId))) {
+    const q = await packageQuote(env, { packageId: i.refId, date: i.date, ...(i.rooms ?? { rooms: 1, adults: i.pax.adults, childrenWithBed: i.pax.children, childrenNoBed: 0, infants: i.pax.infants ?? 0 }), removed: i.removed, added: i.added }).catch(() => null);
+    return Number((q as { cost?: number } | null)?.cost) || 0;
+  }
+  return 0;
 }
 
 const API_VERSION = 'ov-api-2026-11-28';
@@ -167,6 +183,11 @@ const PUBLIC_CACHED: Record<string, Handler> = {
 // ---------- Public, live (prices and availability change) ----------
 
 const PUBLIC: Record<string, Handler> = {
+  /** Partner link (olavoyage.ae/?p=…): gives the code to put in the cart's code box. */
+  partner_resolve: async ({ env, params }) => {
+    const p = await findPartner(env, { link: str(params.link) });
+    return p ? { code: p.code, name: p.name } : error(404, 'Unknown partner link.', 'not_found');
+  },
   /** Chat assistant: answers with the same data the pages use (never ClickUrTrip names). */
   chat: async (ctx) =>
     chat(ctx.env, ctx.params, ctx.request, async (endpoint, params) => {
@@ -223,7 +244,11 @@ const PUBLIC: Record<string, Handler> = {
   cart_price: async ({ env, params, mock: m }) => {
     const items = Array.isArray(params.items) ? (params.items as CartItem[]).slice(0, 20) : [];
     const coupon = str(params.coupon);
-    return m ? mock.cartPrice(items, coupon, (await preprice(env, items)).pre) : callBubble(env, 'ov_cart_price', { items: JSON.stringify(items), coupon });
+    if (!m) return callBubble(env, 'ov_cart_price', { items: JSON.stringify(items), coupon });
+    const { pre } = await preprice(env, items);
+    // Live: the only codes are BnB partner codes (discount = their share of our margin on each line).
+    if (bookingLive(env) && coupon.trim()) return partnerCartPrice(env, items, mock.cartPrice(items, '', pre), coupon, (i, p) => itemCost(env, i, p.price?.amount ?? 0));
+    return mock.cartPrice(items, coupon, pre);
   },
 
   otp_send: async ({ env, params, mock: m, request }) => {
@@ -451,7 +476,7 @@ const PRIVATE: Record<string, Handler> = {
     let booking: Booking;
     if (bookingLive(env)) {
       const a = attributionForBubble(params.attribution);
-      const r = await liveBookingCreate(env, { uid: uid!, email, items, guest, coupon, source: a.source, attribution: a.attribution });
+      const r = await liveBookingCreate(env, { uid: uid!, email, items, guest, coupon, via: str(params.via) === 'link' ? 'link' : 'code', source: a.source, attribution: a.attribution });
       if ('error' in r) return error(400, r.error, 'not_available');
       booking = r;
     } else if (m) {
@@ -512,6 +537,22 @@ const PRIVATE: Record<string, Handler> = {
 
   bookings_list: async ({ env, uid, session, mock: m }) =>
     bookingLive(env) ? liveBookingsList(env, uid!) : m ? withMockBookings(env, uid!, () => mock.bookingsList(uid!)) : listOf<Booking>(await callBubble(env, 'ov_bookings_list', { email: session?.p?.email ?? '' }), 'bookings'),
+
+  /** Partner area: the BnB partner whose ClickUrTrip email is the logged-in email. */
+  partner_me: async ({ env, session }) => {
+    const p = await partnerByEmail(env, session?.p?.email ?? '');
+    if (!p) return { partner: null };
+    const sales = await listSales(env, p.id);
+    return { partner: { name: p.name, code: p.code, url: partnerUrl(p), share: p.share }, sales, totals: totals(sales) };
+  },
+  partner_share: async ({ env, session, params }) => {
+    const p = await partnerByEmail(env, session?.p?.email ?? '');
+    if (!p) return error(403, 'This login is not a partner account.', 'not_partner');
+    const pct = Math.round(Number(params.share));
+    if (!(pct >= 0 && pct <= 100)) return error(400, 'Choose a share between 0% and 100%.', 'invalid_share');
+    await callBubble(env, 'ov_partner_set_share', { partner: p.id, share: pct / 100 });
+    return { ok: true, share: pct / 100 };
+  },
 
   /** Past booked items the guest can still review. */
   reviews_pending: async (ctx) => {

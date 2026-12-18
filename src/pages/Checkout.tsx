@@ -7,7 +7,7 @@ import { OtpLogin } from '@/components/OtpLogin';
 import { PickupPicker, usesPicker } from '@/components/PickupPicker';
 import { Btn, Field, Price, btnClass, inputClass } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
-import { useCart } from '@/lib/cart';
+import { PARTNER_LINK_KEY, useCart } from '@/lib/cart';
 import { track } from '@/lib/track';
 import { cn, fmtDay, img, paxText } from '@/lib/utils';
 import { useDebounced, useTitle } from '@/lib/useAsync';
@@ -71,7 +71,7 @@ export function Summary({ items, price, loading, coupon, setCoupon, onRemove, ch
         );
       })}
       <form onSubmit={(e) => { e.preventDefault(); setCoupon(draft.trim().toUpperCase()); }} className="flex gap-2">
-        <Field label="Promo code" className="flex-1"><input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="OLA10" className={`${inputClass} uppercase`} /></Field>
+        <Field label="Promo or partner code" className="flex-1"><input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Code" className={`${inputClass} uppercase`} /></Field>
         <Btn type="submit" variant="line" size="sm" className="h-auto">{price?.couponApplied && price.couponApplied === draft.trim().toUpperCase() ? 'Applied' : 'Apply'}</Btn>
       </form>
       {price?.couponError && <p className="text-[13px] text-sale">{price.couponError}</p>}
@@ -79,7 +79,7 @@ export function Summary({ items, price, loading, coupon, setCoupon, onRemove, ch
         {price ? (
           <>
             <div className="flex justify-between"><span className="text-muted">Subtotal</span><Price value={{ amount: price.subtotal, currency: price.currency }} className="font-semibold" /></div>
-            {price.discount > 0 && <div className="flex justify-between"><span className="text-muted">Promo {price.couponApplied}</span><span className="font-semibold text-lime-d">−<Price value={{ amount: price.discount, currency: price.currency }} /></span></div>}
+            {price.discount > 0 && <div className="flex justify-between"><span className="text-muted">{price.partnerName ? `Partner discount (${price.partnerName})` : `Promo ${price.couponApplied}`}</span><span className="font-semibold text-lime-d">−<Price value={{ amount: price.discount, currency: price.currency }} /></span></div>}
             <div className="flex justify-between font-display text-lg font-extrabold"><span>Total</span><Price value={{ amount: price.total, currency: price.currency }} /></div>
             <small className="text-xs text-muted">Charged as {price.currency} {price.total.toLocaleString('en', { minimumFractionDigits: 2 })} · VAT {price.currency} {price.vat.toFixed(2)} included</small>
           </>
@@ -160,7 +160,13 @@ export default function Checkout() {
     }
     setBusy(true);
     try {
-      const { booking } = await api.createBooking(cart.items, guest, cart.coupon);
+      let linkCode = '';
+      try {
+        linkCode = localStorage.getItem(PARTNER_LINK_KEY) ?? '';
+      } catch {
+        /* ignore */
+      }
+      const { booking } = await api.createBooking(cart.items, guest, cart.coupon, cart.coupon && cart.coupon === linkCode ? 'link' : 'code');
       track('add_payment_info', { value: booking.total.amount, currency: booking.total.currency });
       const link = await api.paymentLink(booking.id);
       if (link.paid) return nav(`/payment/return?booking=${encodeURIComponent(booking.id)}`);

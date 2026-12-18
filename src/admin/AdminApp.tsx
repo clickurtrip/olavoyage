@@ -5,7 +5,7 @@ import { NavLink, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import { useTitle } from '@/lib/useAsync';
 import { cn } from '@/lib/utils';
 import { adminApi, Btn, Input } from './ui';
-import { AiScreen, ChatsScreen, Dashboard, GlobalScreen, HistoryScreen, LeadsScreen, NotFoundScreen, ReviewsScreen, PageEdit, PagesScreen, RedirectsScreen, RobotsScreen, TrackingScreen, UsersScreen } from './screens';
+import { AiScreen, ChatsScreen, Dashboard, GlobalScreen, HistoryScreen, LeadsScreen, NotFoundScreen, ReviewsScreen, PartnersScreen, PageEdit, PagesScreen, RedirectsScreen, RobotsScreen, TrackingScreen, UsersScreen } from './screens';
 
 export type Me = { email: string; role: 'owner' | 'marketing' };
 
@@ -105,6 +105,7 @@ const NAV = [
   { to: 'ai', label: 'AI search', icon: '✦' },
   { to: 'leads', label: 'Leads', icon: '◆' },
   { to: 'reviews', label: 'Reviews', icon: '★' },
+  { to: 'partners', label: 'Partners', icon: '⚑' },
   { to: 'chats', label: 'Chats', icon: '✉' },
   { to: 'history', label: 'History', icon: '☰' },
   { to: 'users', label: 'Users', icon: '◉', owner: true },
@@ -183,6 +184,7 @@ export default function AdminApp() {
             <Route path="ai" element={<AiScreen />} />
             <Route path="leads" element={<LeadsScreen />} />
             <Route path="reviews" element={<ReviewsScreen />} />
+            <Route path="partners" element={<PartnersScreen me={me} />} />
             <Route path="chats" element={<ChatsScreen />} />
             <Route path="history" element={<HistoryScreen />} />
             {me.role === 'owner' && <Route path="users" element={<UsersScreen me={me} />} />}

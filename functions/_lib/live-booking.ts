@@ -12,6 +12,7 @@ import type { D1Like, Env } from './env';
 import { packageQuote } from './package-pricing';
 import { checkTimes, quoteWithBook, serviceTimes, type BookLine } from './live-activities';
 import { transferData, transferLegs, type TransferLeg } from './live-transfers';
+import { activityCostEstimate, findPartner, recordSale, split, type Partner } from './partners';
 
 const TABLE = `CREATE TABLE IF NOT EXISTS ov_bookings (
   id TEXT PRIMARY KEY, uid TEXT NOT NULL, email TEXT NOT NULL, quote_id TEXT NOT NULL, checkouts TEXT NOT NULL DEFAULT '[]',
@@ -50,13 +51,15 @@ const load = async (d: D1Like, id: string) => d.prepare('SELECT * FROM ov_bookin
 
 export async function liveBookingCreate(
   env: Env,
-  p: { uid: string; email: string; items: CartItem[]; guest: GuestDetails; coupon?: string; source?: string; attribution?: string },
+  p: { uid: string; email: string; items: CartItem[]; guest: GuestDetails; coupon?: string; via?: string; source?: string; attribution?: string },
 ): Promise<Booking | { error: string }> {
-  if (p.coupon) return { error: 'Promo codes are not available for online payment yet. Please remove the code to continue.' };
+  // The only codes are BnB partner codes (a typed code always wins over a partner link: the link just fills the box).
+  const partner = p.coupon?.trim() ? await findPartner(env, { code: p.coupon }) : null;
+  if (p.coupon?.trim() && !partner) return { error: 'This code is not valid. Please check it, or remove it to continue.' };
   const pk = p.items.filter((i) => i.kind === 'package');
   if (pk.length) {
     if (p.items.length > 1) return { error: 'Please book a holiday package on its own: remove the other items from your cart, or book them separately.' };
-    return packageBookingCreate(env, { ...p, item: pk[0] });
+    return packageBookingCreate(env, { ...p, item: pk[0], partner });
   }
 
   // Price every line again on the server (never trust the browser) and collect what ClickUrTrip needs.
@@ -95,6 +98,7 @@ export async function liveBookingCreate(
   if (!created?.quoteId || !created.fileNo) return { error: "We couldn't create your booking. Please try again." };
 
   const items: BookingItem[] = [];
+  const margin: MarginLine[] = [];
   let n = 0;
   for (const { item: i, q, book: b, total } of lines) {
     const gi = g.items[i.key] ?? {};
@@ -106,7 +110,7 @@ export async function liveBookingCreate(
       gi.pickup ? `Pickup: ${gi.pickup}${gi.pickupPlaceId && gi.pickupLat != null ? ` (map ${gi.pickupLat.toFixed(5)},${gi.pickupLng?.toFixed(5)})` : ''}` : '',
       gi.flight ? `Flight: ${gi.flight}` : '',
     ].filter(Boolean).join('\n');
-    const r = await callBubble<{ lineId?: string; sell?: number }>(env, 'ov_booking_add_item', {
+    const r = await callBubble<{ lineId?: string; sell?: number; cost?: number }>(env, 'ov_booking_add_item', {
       quote: created.quoteId, activity: b.activityId, rate: b.rateId, transfer_type: b.transferType, date: bubbleDate(i.date),
       total_pax: b.adults + b.children, adults: b.adults, children: b.children, infants: b.infants,
       transfer_rate: b.transferRateId, transfer_legs: b.legs ?? 1, pickup_area: b.areaId, vehicle: b.vehicleId, vehicle_count: b.cars ?? (b.vehicleId ? 1 : undefined),
@@ -118,6 +122,8 @@ export async function liveBookingCreate(
       slot: st.slot,
     });
     if (!r?.lineId) return { error: "We couldn't add every item to your booking. Please try again." };
+    const sell = r2(r.sell ?? total);
+    margin.push({ kind: 'activity', lineId: r.lineId, sell, cost: Number(r.cost) > 0 ? Number(r.cost) : activityCostEstimate(sell) });
     n += 1;
     items.push({
       id: `${created.fileNo}-${n}`, kind: 'activity', title: i.title, url: i.url, image: i.image, date: i.date, time: i.time,
@@ -139,7 +145,7 @@ export async function liveBookingCreate(
         gi.dropoff ? `Drop-off: ${gi.dropoff}` : '',
         `${i.bags ?? 0} bags${i.handBags ? `, ${i.handBags} hand bags` : ''}${i.childSeats ? `, ${i.childSeats} child seats` : ''}`,
       ].filter(Boolean).join('\n');
-      const r = await callBubble<{ lineId?: string; sell?: number }>(env, 'ov_booking_add_transfer', {
+      const r = await callBubble<{ lineId?: string; sell?: number; cost?: number }>(env, 'ov_booking_add_transfer', {
         quote: created.quoteId, transfer_rate: l.rateId, transfer_type: l.transferType,
         date: l.time ? `${l.date}T${l.time}:00+05:30` : bubbleDate(l.date),
         pickup_area: l.pickupArea, drop_area: l.dropArea, pickup_location: l.pickupLocation, vehicle: l.vehicleId, vehicle_count: l.vehicleId ? 1 : undefined,
@@ -148,6 +154,7 @@ export async function liveBookingCreate(
       });
       if (!r?.lineId) return { error: "We couldn't add every item to your booking. Please try again." };
       sells.push(r.sell ?? l.sell);
+      margin.push({ kind: 'transfer', lineId: r.lineId, sell: r.sell ?? l.sell, cost: Number(r.cost) > 0 ? Number(r.cost) : l.cost });
     }
     n += 1;
     const { adults, children } = i.pax;
@@ -165,14 +172,46 @@ export async function liveBookingCreate(
     expiresAt: new Date(Date.now() + 48 * 3600_000).toISOString(),
     lead: { name: guestName, email: p.email, mobile: g.mobile },
   };
+  if (partner) {
+    const e = await applyPartner(env, created.quoteId, booking, partner, margin, p.via);
+    if (e) return e;
+  }
   await save(await db(env), booking, { uid: p.uid, email: p.email, quoteId: created.quoteId });
   return booking;
+}
+
+type MarginLine = { kind: string; lineId?: string; sell: number; cost: number };
+
+/**
+ * BnB partner: splits each line's margin (website price − B2B price) into the guest's discount and the partner's
+ * commission, writes both on the ClickUrTrip lines and the Quotation (Referrer, discount, commission, new total that
+ * Nomod will charge), lowers the booking total, and records the sale for the partner area.
+ */
+async function applyPartner(env: Env, quoteId: string, b: Booking, partner: Partner, lines: MarginLine[], via?: string): Promise<{ error: string } | null> {
+  let discount = 0;
+  let commission = 0;
+  for (const l of lines) {
+    const s = split(l.kind, l.sell, l.cost, partner.share);
+    discount += s.discount;
+    commission += s.commission;
+    if (l.lineId) await callBubble(env, 'ov_line_set_partner', { line: l.lineId, discount: s.discount, commission: s.commission });
+  }
+  discount = r2(discount);
+  commission = r2(commission);
+  const total = r2(b.total.amount - discount);
+  const r = await callBubble<{ ok?: boolean }>(env, 'ov_booking_set_partner', { quote: quoteId, partner: partner.id, discount, commission, total }).catch(() => null);
+  if (!r) return { error: "We couldn't apply the partner code. Please try again, or remove the code to continue." };
+  b.total = { amount: total, currency: b.total.currency };
+  if (discount > 0) b.discount = { amount: discount, currency: b.total.currency };
+  b.partner = { code: partner.code, name: partner.name };
+  await recordSale(env, b, partner, via ?? 'code', discount, commission).catch(() => undefined);
+  return null;
 }
 
 /** A holiday package: one Package query (PQ-) in ClickUrTrip with the total to pay. Staff book the hotels and services after payment. */
 async function packageBookingCreate(
   env: Env,
-  p: { uid: string; email: string; item: CartItem; guest: GuestDetails; source?: string; attribution?: string },
+  p: { uid: string; email: string; item: CartItem; guest: GuestDetails; source?: string; attribution?: string; via?: string; partner?: Partner | null },
 ): Promise<Booking | { error: string }> {
   const i = p.item;
   const rooms = i.rooms ?? { rooms: 1, adults: i.pax.adults, childrenWithBed: i.pax.children, childrenNoBed: 0, infants: i.pax.infants ?? 0 };
@@ -212,6 +251,10 @@ async function packageBookingCreate(
     expiresAt: new Date(Date.now() + 48 * 3600_000).toISOString(),
     lead: { name: guestName, email: p.email, mobile: g.mobile },
   };
+  if (p.partner) {
+    const e = await applyPartner(env, created.quoteId, booking, p.partner, [{ kind: 'package', sell: q.total, cost: Number(q.cost) || 0 }], p.via);
+    if (e) return e;
+  }
   await save(await db(env), booking, { uid: p.uid, email: p.email, quoteId: created.quoteId });
   return booking;
 }

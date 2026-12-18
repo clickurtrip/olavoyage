@@ -175,6 +175,7 @@ export function BookingPage() {
               <div>
                 <div className="flex flex-wrap items-center gap-2"><h1 className="text-[26px] font-extrabold">{d.id}</h1><Pill tone={STATUS[d.status][1]}>{STATUS[d.status][0]}</Pill></div>
                 <p className="text-sm text-muted">Booked {fmtLong(d.createdAt)} · Lead guest {d.lead.name}</p>
+                {d.discount && <p className="text-sm text-muted">Partner discount{d.partner ? ` (${d.partner.code})` : ''}: −<Price value={d.discount} /></p>}
                 {d.payment && <p className="text-sm text-muted">Paid <Price value={{ amount: d.payment.amount, currency: d.payment.currency }} /> by {d.payment.method} · ref {d.payment.id}{d.invoiceNo ? ` · invoice ${d.invoiceNo}` : ''}</p>}
               </div>
               <div className="flex flex-wrap gap-2 print:hidden">

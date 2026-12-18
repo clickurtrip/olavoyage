@@ -11,7 +11,7 @@ import { livePickupLocations } from './pickup';
 type RawVehicle = { id: string; name: string; pax: number; paxBags: number; bags: number; img?: string };
 type RawRate = {
   id: string; svc: string; type: string; trip: string; from: string[]; to: string[];
-  unit: number; adult: number; child: number; maxHr: number; sicMin: number; sicMax: number;
+  unit: number; adult: number; child: number; cu?: number; ca?: number; cc?: number; maxHr: number; sicMin: number; sicMax: number;
   validFrom: string; validTill: string; seasons: { from: string; to: string }[]; vehicles: RawVehicle[];
 };
 type RawArea = { id: string; name: string; city?: string; cc?: string };
@@ -257,6 +257,8 @@ export type TransferLeg = {
   pickupArea: string; dropArea: string; pickupLocation?: string; vehicleId?: string;
   adults: number; children: number; infants: number;
   sell: number; unitSell?: number; adultSell?: number; childSell?: number; back: boolean;
+  /** ClickUrTrip purchase cost of this leg (AED), for partner commission. Never sent to the browser. */
+  cost: number;
 };
 
 /** Re-prices the item, then splits it into the lines ClickUrTrip keeps (way there, and way back when booked as two rates). */
@@ -281,6 +283,7 @@ export async function transferLegs(env: Env, d: Data, i: CartItem): Promise<{ le
       pickupArea: (back ? to : from).id, dropArea: (back ? from : to).id, pickupLocation: hotel(back ? i.toId : i.fromId),
       vehicleId: shared ? undefined : r.vehicles[0]?.id, adults, children, infants,
       sell: Math.round(sell * 100) / 100, unitSell: shared ? undefined : pos(r.unit), adultSell, childSell,
+      cost: Math.round((shared ? pos(r.ca) * adults + (pos(r.cc) || pos(r.ca)) * children : pos(r.cu)) * 100) / 100,
     };
   };
   const ids = i.refId.split('~');

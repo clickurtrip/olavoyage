@@ -387,6 +387,8 @@ export type CartPrice = {
   vat: number;
   couponApplied?: string;
   couponError?: string;
+  /** BnB partner whose code gave the discount. */
+  partnerName?: string;
 };
 
 export type GuestDetails = {
@@ -472,9 +474,26 @@ export type Booking = {
   lead: { name: string; email: string; mobile?: string };
   payment?: { id: string; method: string; amount: number; currency: string; paidAt: string };
   invoiceNo?: string;
+  /** Partner discount already taken off the total. */
+  discount?: Money;
+  partner?: { code: string; name: string };
 };
 
 export type User = { id: string; name: string; email: string; mobile?: string; country?: string; emailVerified: boolean };
 
 /** Display currencies. Prices are charged in the booking's own currency. */
 export type Rates = { base: string; rates: Record<string, number>; updated: string };
+
+// ---------- BnB partners ----------
+export type PartnerSaleStatus = 'awaiting_payment' | 'upcoming' | 'earned' | 'paid_out' | 'cancelled';
+export type PartnerSaleView = {
+  bookingId: string; guest: string; items: string; via: string; firstDate: string; lastDate: string;
+  total: number; discount: number; commission: number; createdAt: string; payoutAt?: string; payoutRef?: string; status: PartnerSaleStatus;
+  partnerId?: string; partnerName?: string; code?: string;
+};
+export type PartnerTotals = { upcoming: number; earned: number; paidOut: number; bookings: number };
+export type PartnerMe = {
+  partner: { name: string; code: string; url: string; share: number } | null;
+  sales?: PartnerSaleView[];
+  totals?: PartnerTotals;
+};

@@ -37,7 +37,7 @@ export type SeoItem = {
   priority: string;
 };
 
-const PRIVATE = [/^\/cart$/, /^\/checkout(\/|$)/, /^\/payment(\/|$)/, /^\/bookings(\/|$)/, /^\/login$/];
+const PRIVATE = [/^\/cart$/, /^\/checkout(\/|$)/, /^\/payment(\/|$)/, /^\/bookings(\/|$)/, /^\/login$/, /^\/partner$/];
 
 const STATIC: Record<string, { title: string; description: string; h1: string; text: string }> = {
   '/about': { title: 'About Ola Voyage | Dubai tour operator for the UAE and Kenya', description: 'Ola Voyage Tourism LLC runs tours, transfers and holidays in the UAE and Kenya with its own teams in Dubai and Nairobi.', h1: 'About Ola Voyage', text: 'We run tours, transfers and holidays in the UAE and Kenya with our own teams on the ground.' },

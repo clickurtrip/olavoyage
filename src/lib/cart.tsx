@@ -3,6 +3,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { CartItem } from '@shared/types';
 import { track } from './track';
+import { api } from './api';
+
+/** Code that came from a partner link (olavoyage.ae/?p=…), so the booking can say it came via the link. */
+export const PARTNER_LINK_KEY = 'ov_partner_link';
 
 const KEY = 'ov_cart';
 const MAX_ITEMS = 12;
@@ -30,7 +34,26 @@ function load(): { items: CartItem[]; coupon: string } {
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<{ items: CartItem[]; coupon: string }>({ items: [], coupon: '' });
-  useEffect(() => setState(load()), []);
+  useEffect(() => {
+    setState(load());
+    // A partner link fills the code box with the partner's code. The guest can still type another code (that one wins).
+    const link = new URLSearchParams(window.location.search).get('p')?.trim();
+    if (!link) return;
+    api.partnerResolve(link).then((r) => {
+      try {
+        localStorage.setItem(PARTNER_LINK_KEY, r.code);
+      } catch {
+        /* ignore */
+      }
+      const cur = load();
+      setState({ ...cur, coupon: r.code });
+      try {
+        localStorage.setItem(KEY, JSON.stringify({ ...cur, coupon: r.code }));
+      } catch {
+        /* ignore */
+      }
+    }, () => undefined);
+  }, []);
   // Keep tabs in step with each other.
   useEffect(() => {
     const on = (e: StorageEvent) => e.key === KEY && setState(load());

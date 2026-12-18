@@ -17,6 +17,7 @@ import {
 import { useTitle } from '@/lib/useAsync';
 import { cn } from '@/lib/utils';
 import type { Me } from './AdminApp';
+import type { PartnerSaleView, PartnerTotals } from '@shared/types';
 import { adminApi, Bar, Btn, Card, Chips, Field, fmtDate, ImageField, Input, Pill, SaveBar, TextArea, Toggle, useAdmin } from './ui';
 
 const H1 = ({ children, right }: { children: ReactNode; right?: ReactNode }) => (
@@ -998,6 +999,68 @@ export function ReviewsScreen() {
           </div>
         </Card>
       ))}
+    </>
+  );
+}
+
+// ---------- Partners (BnB partner sales and payouts) ----------
+type AdminSale = PartnerSaleView;
+
+export function PartnersScreen({ me }: { me: Me }) {
+  useTitle('Partners · Ola Voyage admin');
+  const [tick, setTick] = useState(0);
+  const { data, error } = useAdmin<{ sales: AdminSale[]; totals: PartnerTotals }>('partner_sales', {}, [tick]);
+  const [pick, setPick] = useState<Record<string, boolean>>({});
+  const [ref, setRef] = useState('');
+  const [err, setErr] = useState('');
+  const [filter, setFilter] = useState('');
+  if (error) return <Err msg={error} />;
+  const sales = (data?.sales ?? []).filter((s) => !filter || s.status === filter);
+  const chosen = Object.keys(pick).filter((k) => pick[k]);
+  const chosenSum = (data?.sales ?? []).filter((s) => pick[s.bookingId]).reduce((a, s) => a + s.commission, 0);
+  const payout = async () => {
+    setErr('');
+    await adminApi('partner_payout', { bookingIds: chosen, ref }).then(() => { setPick({}); setRef(''); setTick((t) => t + 1); }).catch((e: Error) => setErr(e.message));
+  };
+  const aed = (n: number) => `AED ${n.toFixed(2)}`;
+  return (
+    <>
+      <H1 right={<select value={filter} onChange={(e) => setFilter(e.target.value)} className="rounded-[10px] border-[1.5px] border-line-strong bg-white px-3 py-2 text-[14px]"><option value="">All</option><option value="earned">Earned (to pay)</option><option value="upcoming">Trip upcoming</option><option value="paid_out">Paid out</option><option value="awaiting_payment">Not paid yet</option><option value="cancelled">Cancelled</option></select>}>Partners</H1>
+      <p className="m-0 text-sm text-muted">Bookings that came from a BnB partner's link or code. The partner earns once the guest has paid and the trip is over. Pay the partner, then tick their earned bookings and mark them paid out with your payment reference. Partners see this in their partner area (olavoyage.ae/partner).</p>
+      {err && <Err msg={err} />}
+      {data && <p className="m-0 text-sm">To pay now: <b>{aed(data.totals.earned)}</b> · upcoming {aed(data.totals.upcoming)} · paid out {aed(data.totals.paidOut)}</p>}
+      {!data ? <Loading /> : sales.length === 0 ? <Card><p className="m-0 text-sm text-muted">No partner bookings yet.</p></Card> : (
+        <Card>
+          <div className="overflow-x-auto">
+            <table className="w-full text-[13px]">
+              <thead><tr className="text-left text-xs text-muted"><th></th><th>Booking</th><th>Partner</th><th>Guest</th><th>Trip ends</th><th>Via</th><th className="text-right">Paid</th><th className="text-right">Discount</th><th className="text-right">Commission</th><th>Status</th></tr></thead>
+              <tbody>
+                {sales.map((s) => (
+                  <tr key={s.bookingId} className="border-t border-line">
+                    <td>{s.status === 'earned' && me.role === 'owner' && <input type="checkbox" checked={!!pick[s.bookingId]} onChange={(e) => setPick({ ...pick, [s.bookingId]: e.target.checked })} />}</td>
+                    <td className="py-1.5 font-semibold">{s.bookingId}</td>
+                    <td>{s.partnerName} <span className="text-muted">({s.code})</span></td>
+                    <td>{s.guest}</td>
+                    <td>{s.lastDate}</td>
+                    <td>{s.via}</td>
+                    <td className="text-right">{aed(s.total)}</td>
+                    <td className="text-right">{aed(s.discount)}</td>
+                    <td className="text-right font-semibold">{aed(s.commission)}</td>
+                    <td>{s.status.replace('_', ' ')}{s.payoutRef ? ` · ${s.payoutRef}` : ''}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {me.role === 'owner' && chosen.length > 0 && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span className="text-sm">{chosen.length} booking(s) · {aed(chosenSum)}</span>
+              <input value={ref} onChange={(e) => setRef(e.target.value)} placeholder="Payment reference (bank transfer no.)" className="rounded-[10px] border-[1.5px] border-line-strong px-3 py-1.5 text-[14px]" />
+              <button type="button" disabled={!ref.trim()} onClick={() => void payout()} className="rounded-[10px] bg-char px-3 py-1.5 text-[13px] font-semibold text-white disabled:opacity-50">Mark paid out</button>
+            </div>
+          )}
+        </Card>
+      )}
     </>
   );
 }

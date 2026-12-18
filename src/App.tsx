@@ -7,6 +7,7 @@ import { CurrencyProvider } from '@/lib/currency';
 import { initTracking, pageView } from '@/lib/track';
 import Activity from '@/pages/Activity';
 import { BookingPage, BookingsList, PaymentReturn } from '@/pages/Bookings';
+import { PartnerPage } from '@/pages/Partner';
 import { InvoiceDoc, VoucherDoc } from '@/pages/Documents';
 import Checkout, { CartPage } from '@/pages/Checkout';
 import Home from '@/pages/Home';
@@ -61,6 +62,7 @@ export default function App() {
             <Route path="/checkout" element={<Checkout />} />
             <Route path="/payment/return" element={<PaymentReturn />} />
             <Route path="/bookings" element={<BookingsList />} />
+            <Route path="/partner" element={<PartnerPage />} />
             <Route path="/bookings/:id" element={<BookingPage />} />
             <Route path="/bookings/:id/voucher" element={<VoucherDoc />} />
             <Route path="/bookings/:id/invoice" element={<InvoiceDoc />} />

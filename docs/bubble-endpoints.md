@@ -250,3 +250,19 @@ When a request arrives (email to bookings@olavoyage.ae plus the PQ query), price
 - New Bubble workflows: `ov_review_create` (one review), `ov_reviews_list` (filter by product_id = page path, or "transfers", and status). Moderation reuses `vc_review_update` (status approved/hidden, reply).
 - The site's D1 keeps only `reviewed_items` (which booked items were already reviewed) and `review_requests` (which bookings got the after-trip email).
 - Daily cron (03:17 Dubai) emails "How was your trip?" once per booking, 1–3 days after the last trip date, to every guest.
+
+## BnB partners (18 Dec)
+
+Partners are ClickUrTrip customers (agents_data) with **BNB = yes**. Link = `olavoyage.ae/?p=<Referral Link>`, code = Referral Code, share = Referral discount sharing (0–1).
+
+Rule per booked line: B2B price = cost × (1 + B2B markup: activities 0%, transfers 10%, packages 0%); pool = website price − B2B price; guest discount = pool × share; partner commission = the rest. Example: 127 / 100 → pool 27; share 20% → guest saves 5.40, partner earns 21.60. A typed code wins over the link (the link only fills the code box).
+
+| Workflow | Params | Does |
+|---|---|---|
+| `ov_partner_lookup` | link / code / email | BNB partner `{partners:[{id,name,code,link,share,qr,email}]}` |
+| `ov_partner_set_share` | partner, share (0–1) | saves the partner's pass-on share (partner area) |
+| `ov_line_set_partner` | line, discount, commission | Add To Quote: Discount Total, RefCommission |
+| `ov_booking_set_partner` | quote, partner, discount, commission, total | Quotation: Referrer, discount, total commission, total (Nomod charges this) |
+| `ov_transfer_data` | — | rates now also return cost: `cu` unit, `ca` adult, `cc` child |
+
+Site: cart preview (`cart_price`), booking (`live-booking.ts` → `applyPartner`), D1 `partner_sales`, partner area `/partner` (OTP login with the partner's ClickUrTrip email), Admin → Partners (owner marks earned sales paid out). Commission counts as earned once the booking is paid and its last date has passed.
