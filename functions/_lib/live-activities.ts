@@ -186,6 +186,9 @@ async function fetchDetail(env: Env, id: string) {
   const a = r?.activities?.[0] ?? null;
   // Time slots only for products marked "Slot" in ClickUrTrip; rates of other products may still carry old slot lists.
   if (a && a.slot === false) a.rates = (a.rates ?? []).map((x) => ({ ...x, slots: [] }));
+  // Expired rates are dropped here (ClickUrTrip's new workflow engine hangs on a "now" filter inside the detail list).
+  const todayDxb = new Date(Date.now() + 4 * 3600_000).toISOString().slice(0, 10);
+  if (a) a.rates = (a.rates ?? []).filter((x) => !x.validTo || dayOf(x.validTo) >= todayDxb);
   return a;
 }
 
