@@ -10,12 +10,19 @@ export class BubbleError extends Error {
   }
 }
 
+/** Workflows that only read (safe to give up on). */
+const READ = /(_list|_detail|_data|_transfers|_lookup|_rates|_quote|_places|_routes)$/;
+
 export async function callBubble<T = unknown>(env: Env, endpoint: string, body: Record<string, unknown>): Promise<T> {
   const base = env.BUBBLE_API_BASE!.replace(/\/+$/, '');
   const res = await fetch(`${base}/${endpoint}`, {
     method: 'POST',
     headers: { authorization: `Bearer ${env.BUBBLE_API_TOKEN}`, 'content-type': 'application/json' },
     body: JSON.stringify(body),
+    // Never let a stuck ClickUrTrip workflow hang a page: reads give up after 20 s, writes after 60 s.
+    signal: AbortSignal.timeout(READ.test(endpoint) ? 20_000 : 60_000),
+  }).catch((e: unknown) => {
+    throw new BubbleError(`Bubble ${endpoint} did not answer in time`, (e as Error)?.name === 'TimeoutError' ? 504 : 502);
   });
   const raw = await res.text();
   let data: unknown = null;

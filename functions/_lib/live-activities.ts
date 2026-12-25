@@ -161,6 +161,15 @@ export const rawActivities = (env: Env) =>
     // Tours (incl. Tour Combos) sell with a transfer only. Bubble's "from" transfer prices only look at transfers linked
     // to the rate; when there are none, work them out from the transfer search (round trip, same area and service type).
     await Promise.all(priced.filter((a) => sellKind(a.tourType) === 'tour' && !(Number(a.sicFrom) > 0) && !(Number(a.pvtFrom) > 0)).map(async (a) => {
+      // One slow tour must not hold up the whole list (it just stays off the list until the next load).
+      try {
+        await tourFrom(a);
+      } catch {
+        /* skip */
+      }
+    }));
+    return priced.filter((a) => sellKind(a.tourType) !== 'tour' || Number(a.sicFrom) > 0 || Number(a.pvtFrom) > 0);
+    async function tourFrom(a: RawActivity) {
       const day = today(country(a.countryCode));
       // Straight to ClickUrTrip (no per-tour cache reads/writes): keeps a cold list load under the subrequest limit.
       const list = effectiveTransfers((await fetchTransfers(env, a.id, (await fetchDetail(env, a.id))?.areaId)).searched, a.tourType).filter((t) => t.active && (!t.validTill || dayOf(t.validTill) >= day));
@@ -168,8 +177,7 @@ export const rawActivities = (env: Env) =>
       const pvt = list.filter((t) => !isSic(t)).map((t) => t.unit).filter((n) => n > 0);
       if (sic.length) a.sicFrom = Math.min(...sic);
       if (pvt.length) a.pvtFrom = Math.min(...pvt);
-    }));
-    return priced.filter((a) => sellKind(a.tourType) !== 'tour' || Number(a.sicFrom) > 0 || Number(a.pvtFrom) > 0);
+    }
   });
 
 const rawDetail = (env: Env, id: string) => cached('bubble_activity', { id }, () => fetchDetail(env, id));
