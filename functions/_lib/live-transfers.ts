@@ -6,6 +6,8 @@ import type { CartItem, CountryCode, Place, PricedItem, TransferRoute, TransferS
 import { callBubble } from './bubble';
 import { cached } from './cache';
 import type { Env } from './env';
+import { snapshot, SNAPSHOT_AGE } from './snapshot';
+
 import { livePickupLocations } from './pickup';
 
 type RawVehicle = { id: string; name: string; pax: number; paxBags: number; bags: number; img?: string };
@@ -44,7 +46,7 @@ function toPlace(a: RawArea): Place {
 
 /** Null when ClickUrTrip has no transfer data yet (endpoint not deployed, or nothing marked for OlaVoyage.ae). */
 export const transferData = (env: Env): Promise<Data | null> =>
-  cached('bubble_transfer_data', {}, async () => {
+  cached('bubble_transfer_data', { v: 2 }, () => snapshot(env, 'ov_transfer_data:v1', SNAPSHOT_AGE.prices, async () => {
     try {
       const r = await callBubble<{ rates?: RawRate[]; from?: RawArea[]; to?: RawArea[] }>(env, 'ov_transfer_data', {});
       const rates = (r?.rates ?? []).filter((x) => x?.id && x.from?.length && x.to?.length);
@@ -55,7 +57,7 @@ export const transferData = (env: Env): Promise<Data | null> =>
     } catch {
       return null;
     }
-  });
+  }));
 
 // ---------- Places: areas and airports, plus ClickUrTrip's saved hotels (each tied to an area) ----------
 

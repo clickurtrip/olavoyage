@@ -12,6 +12,8 @@ import type { PackageOption, PackageQuote, PriceLine, Rooms } from '../../shared
 import { callBubble } from './bubble';
 import { cached } from './cache';
 import type { Env } from './env';
+import { snapshot, SNAPSHOT_AGE } from './snapshot';
+
 import { quoteWithBook, rawActivities } from './live-activities';
 import { transferData } from './live-transfers';
 
@@ -38,14 +40,14 @@ const kindOf = (svc: string) => (/hotel/i.test(svc) ? 'hotel' : /transfer/i.test
 const yes = (v: string) => v === 'yes';
 
 export const packageRates = (env: Env, id: string): Promise<RawRates | null> =>
-  cached('bubble_package_rates', { id }, async () => {
+  cached('bubble_package_rates', { id, v: 2 }, () => snapshot(env, `ov_package_rates:v1:${id}`, SNAPSHOT_AGE.prices, async () => {
     try {
       const r = await callBubble<RawRates>(env, 'ov_package_rates', { pkg: id });
       return r?.id ? { ...r, lines: [...(r.lines ?? [])].sort((a, b) => a.sort - b.sort) } : null;
     } catch {
       return null;
     }
-  });
+  }));
 
 // ---------- Names for the customise list ----------
 

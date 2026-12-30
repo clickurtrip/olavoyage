@@ -13,6 +13,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS history (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, email TEXT, kind TEXT, item TEXT, summary TEXT, before TEXT, after TEXT)`,
   `CREATE TABLE IF NOT EXISTS media (id TEXT PRIMARY KEY, mime TEXT NOT NULL, data BLOB NOT NULL, name TEXT, size INTEGER, created_at TEXT, created_by TEXT)`,
   `CREATE TABLE IF NOT EXISTS leads (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, kind TEXT, ref TEXT, email TEXT, value REAL, attribution TEXT)`,
+  `CREATE TABLE IF NOT EXISTS snapshots (key TEXT PRIMARY KEY, value BLOB NOT NULL, updated_at TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS leads_at ON leads (at)`,
   `CREATE INDEX IF NOT EXISTS history_at ON history (at)`,
 ];

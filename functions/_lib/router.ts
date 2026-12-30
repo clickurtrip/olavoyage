@@ -9,6 +9,7 @@ import type {
 import { BubbleError, callBubble } from './bubble';
 import { cached, purgeAll } from './cache';
 import type { Env } from './env';
+import { dropSnapshots, snapshot, SNAPSHOT_AGE } from './snapshot';
 import { useMock } from './env';
 import { error, json, readParams } from './http';
 import * as mock from './mock';
@@ -177,7 +178,7 @@ const PUBLIC_CACHED: Record<string, Handler> = {
   google_reviews: async ({ env }) => googleReviews(env),
   /** Guest reviews of one product page (kind + page path). */
   reviews: async ({ env, params }) => reviewsFor(env, str(params.kind), str(params.url)),
-  rates: async ({ env, mock: m }) => cached('rates', {}, async () => (m ? mock.rates() : callBubble(env, 'ov_rates', {}))),
+  rates: async ({ env, mock: m }) => cached('rates', { v: 2 }, async () => (m ? mock.rates() : snapshot(env, 'ov_rates:v1', SNAPSHOT_AGE.prices, () => callBubble(env, 'ov_rates', {})))),
 };
 
 // ---------- Public, live (prices and availability change) ----------
@@ -329,6 +330,7 @@ const PUBLIC: Record<string, Handler> = {
     const auth = request.headers.get('authorization');
     if (!env.CACHE_PURGE_SECRET || auth !== `Bearer ${env.CACHE_PURGE_SECRET}`) return error(401, 'Unauthorized');
     await purgeAll();
+    await dropSnapshots(env); // every location: the next visitor anywhere gets fresh prices
     return { purged: true };
   },
 

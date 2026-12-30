@@ -7,14 +7,16 @@ import type { PickupLocations, PickupPlace, PlaceMatch, PlaceSuggestion } from '
 import { callBubble } from './bubble';
 import { cached } from './cache';
 import type { Env } from './env';
+import { snapshot, SNAPSHOT_AGE } from './snapshot';
+
 
 type RawLocation = { id: string; name: string; type: string; areaId: string; areaName: string; lat: number; lng: number };
 
 const rawLocations = (env: Env) =>
-  cached('bubble_pickup_locations', {}, async () => {
+  cached('bubble_pickup_locations', { v: 2 }, () => snapshot(env, 'ov_pickup_locations:v1', SNAPSHOT_AGE.reviews, async () => {
     const r = await callBubble<{ locations?: RawLocation[] }>(env, 'ov_pickup_locations', {});
     return (r?.locations ?? []).filter((l) => l?.id && l.name && l.areaId && (l.lat || l.lng));
-  });
+  }));
 
 const googleOn = (env: Env) => !!env.GOOGLE_MAPS_API_KEY;
 

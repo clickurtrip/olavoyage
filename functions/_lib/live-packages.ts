@@ -6,6 +6,8 @@ import type { CountryCode, PackageCard, PackageDetail, PackageHotel } from '../.
 import { callBubble } from './bubble';
 import { cached } from './cache';
 import type { Env } from './env';
+import { snapshot, SNAPSHOT_AGE } from './snapshot';
+
 import { esc, longDate, money, sendMail, shell } from './mailer';
 import { packageFromPrice, packageQuote } from './package-pricing';
 
@@ -78,7 +80,7 @@ function toDetail(r: RawPackage): PackageDetail {
 
 /** Null when ClickUrTrip has no package marked for the website yet (the site keeps its samples, kept out of Google). */
 export const packageData = (env: Env): Promise<PackageDetail[] | null> =>
-  cached('bubble_package_data', {}, async () => {
+  cached('bubble_package_data', { v: 2 }, () => snapshot(env, 'ov_package_data:v1', SNAPSHOT_AGE.prices, async () => {
     try {
       const r = await callBubble<{ packages?: RawPackage[] }>(env, 'ov_package_data', {});
       const today = new Date().toISOString().slice(0, 10);
@@ -97,7 +99,7 @@ export const packageData = (env: Env): Promise<PackageDetail[] | null> =>
     } catch {
       return null;
     }
-  });
+  }));
 
 /**
  * Daily job (Worker cron): works out each online package's "from" price with live rates and saves it on the

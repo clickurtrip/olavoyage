@@ -14,6 +14,8 @@ import type {
 import { callBubble } from './bubble';
 import { cached } from './cache';
 import type { Env } from './env';
+import { snapshot, SNAPSHOT_AGE } from './snapshot';
+
 import { DESTINATIONS } from './mock-data';
 
 type RawRate = {
@@ -154,7 +156,7 @@ function transfersFor(t: RawTransfers, rate: RawRate): RawTransfer[] {
 // ---------- Bubble calls (cached at the edge, purged by /api/cache_purge) ----------
 
 export const rawActivities = (env: Env) =>
-  cached('bubble_activities', {}, async () => {
+  cached('bubble_activities', { v: 2 }, () => snapshot(env, 'ov_activities_list:v1', SNAPSHOT_AGE.prices, async () => {
     const r = await callBubble<{ activities?: RawActivity[] }>(env, 'ov_activities_list', {});
     // No current rate = no price: keep it off the site (Bubble's refresh sets 0 when nothing is valid).
     const priced = (r?.activities ?? []).filter((a) => a?.id && a.name && Number(a.from) > 0);
@@ -178,9 +180,9 @@ export const rawActivities = (env: Env) =>
       if (sic.length) a.sicFrom = Math.min(...sic);
       if (pvt.length) a.pvtFrom = Math.min(...pvt);
     }
-  });
+  }));
 
-const rawDetail = (env: Env, id: string) => cached('bubble_activity', { id }, () => fetchDetail(env, id));
+const rawDetail = (env: Env, id: string) => cached('bubble_activity', { id, v: 2 }, () => snapshot(env, `ov_activity_detail:v1:${id}`, SNAPSHOT_AGE.prices, () => fetchDetail(env, id)));
 async function fetchDetail(env: Env, id: string) {
   const r = await callBubble<{ activities?: RawActivity[] }>(env, 'ov_activity_detail', { activity: id });
   const a = r?.activities?.[0] ?? null;
@@ -197,7 +199,7 @@ async function fetchDetail(env: Env, id: string) {
  * Bubble would ignore that filter and return transfers for anywhere, so they are dropped.
  */
 const rawTransfers = (env: Env, id: string, areaId: string | undefined) =>
-  cached('bubble_activity_transfers', { id }, () => fetchTransfers(env, id, areaId));
+  cached('bubble_activity_transfers', { id, v: 2 }, () => snapshot(env, `ov_activity_transfers:v1:${id}`, SNAPSHOT_AGE.prices, () => fetchTransfers(env, id, areaId)));
 async function fetchTransfers(env: Env, id: string, areaId: string | undefined): Promise<RawTransfers> {
   const r = await callBubble<RawTransfers>(env, 'ov_activity_transfers', { activity: id });
   const searchOk = !!areaId;
